@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { isMockMode } from "@/lib/config/public";
 import { DEFAULT_SETTINGS, deleteTrade, getSettings, listTrades, resetDemoJournal, saveSettings } from "../queries";
 import { tradeR, type NewsEvent, type Trade, type TraderSettings } from "../lib/journal";
+import { BingxConnect } from "./BingxConnect";
 import { TradeForm } from "./TradeForm";
 import { ActiveRow, ClosedRow } from "./TradeRows";
 import { eyebrow, fmtR, input, money, primary, rCls, small } from "./ui";
@@ -67,6 +68,7 @@ export function JournalClient({ events }: { events: NewsEvent[] }) {
   const [fresh, setFresh] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const reload = () => listTrades().then(setTrades, () => setError("Could not load your journal."));
   useEffect(() => {
     Promise.all([listTrades(), getSettings()])
       .then(([t, s]) => {
@@ -95,6 +97,9 @@ export function JournalClient({ events }: { events: NewsEvent[] }) {
   const done = all.filter((t) => t.status === "closed" || t.status === "cancelled").sort((a, b) => (b.closedAt ?? b.openedAt).localeCompare(a.closedAt ?? a.openedAt));
   const rs = done.map(tradeR).filter((r): r is number => r !== null);
   const total = rs.reduce((s, r) => s + r, 0);
+  // Imported trades with no stop have unknown risk: left out of R, never counted as 0R.
+  const unknown = done.filter((t) => t.status === "closed" && t.stop === null).length;
+  const unknownNote = unknown ? `${unknown} without a stop, add one for R` : "";
   const rowProps = { onEdit: setEditing, onDelete: remove };
 
   return (
@@ -136,6 +141,9 @@ export function JournalClient({ events }: { events: NewsEvent[] }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
+          <Panel title="Import from BingX" sub="Your closed USDT-M futures and spot trades, with a read-only key">
+            <BingxConnect startOpen={false} onSynced={() => void reload()} />
+          </Panel>
           <Panel title="Open and planned" sub="Each open trade is read against the hourly candles since you entered">
             {trades === null ? (
               <p className="text-[14px] text-white/30">Loading</p>
@@ -149,13 +157,13 @@ export function JournalClient({ events }: { events: NewsEvent[] }) {
               </ul>
             )}
           </Panel>
-          <Panel title="Closed" sub={rs.length ? `${rs.length} trades, ${fmtR(total)} in total` : undefined}>
+          <Panel title="Closed" sub={[rs.length ? `${rs.length} trades, ${fmtR(total)} in total` : "", unknownNote].filter(Boolean).join(". ") || undefined}>
             {done.length === 0 ? (
               <p className="text-[14px] text-white/40">Closed trades land here with their result in R and any rule you tagged as broken.</p>
             ) : (
               <ul className="-my-3.5 divide-y divide-white/[0.07]">
                 {done.map((t) => (
-                  <ClosedRow key={t.id} t={t} fresh={fresh === t.id} {...rowProps} />
+                  <ClosedRow key={t.id} t={t} fresh={fresh === t.id} equity={settings.equity} onChange={upsert} {...rowProps} />
                 ))}
               </ul>
             )}

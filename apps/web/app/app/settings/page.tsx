@@ -3,6 +3,7 @@ import { Panel } from "@/components/ui/Panel";
 import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
 import { MentionPreferenceToggle } from "@/features/auth/components/MentionPreferenceToggle";
 import { apiGet } from "@/lib/api/client-server";
+import { BingxConnect } from "@/features/journal/components/BingxConnect";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -28,6 +29,9 @@ export default async function SettingsPage() {
         </Panel>
         <Panel title="Privacy">
           <MentionPreferenceToggle initial={allowMention} />
+        </Panel>
+        <Panel title="Exchange connections" sub="BingX trades land in your journal as closed trades" className="lg:col-span-2">
+          <BingxConnect />
         </Panel>
     </div>
   );
