@@ -34,6 +34,7 @@ import { blackFridayRoutes } from "./features/black-friday/black-friday.routes.j
 import { batchRoutes } from "./features/batch/batch.routes.js";
 import { giveawayRoutes } from "./features/giveaway/giveaway.routes.js";
 import { journalRoutes } from "./features/journal/journal.routes.js";
+import { exchangeRoutes } from "./features/exchange/exchange.routes.js";
 
 export function mountRoutes(app: Express) {
   app.use("/health", healthRoutes);
@@ -71,4 +72,5 @@ export function mountRoutes(app: Express) {
   app.use("/black-friday", blackFridayRoutes);
   app.use("/batch", batchRoutes);
   app.use("/journal", journalRoutes);
+  app.use("/exchanges", exchangeRoutes);
 }
