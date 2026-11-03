@@ -183,7 +183,7 @@ export async function connectBingx(apiKey: string, apiSecret: string): Promise<C
     await pause(700);
     if (!DEMO_KEY.test(apiKey.trim()) || !DEMO_KEY.test(apiSecret.trim())) throw new Error("That does not look like a BingX key. Paste the whole API key and secret key, letters and digits only.");
     // Demo: a key with "trade" in it plays a key that has trading switched on.
-    if (/trade/i.test(apiKey + apiSecret)) throw new Error("This key can spot trading, futures trading. Delete it on BingX and make a new key with Read only, no trading, no withdrawals.");
+    if (/trade/i.test(apiKey + apiSecret)) throw new Error("This key has spot trading, futures trading permission. Delete it on BingX and make a new key with Read only, no trading, no withdrawals.");
     const c: Connection = { exchange: "bingx", keyLast4: apiKey.trim().slice(-4), status: "active", lastSyncedAt: null, lastError: null, createdAt: new Date().toISOString() };
     write(K.bingx, c);
     return c;

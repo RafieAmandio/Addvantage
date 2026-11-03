@@ -49,7 +49,7 @@ export function checkPermissions(data: unknown): { ok: true } | { ok: false; mes
   }
   if (extra === null) return { ok: false, message: "BingX did not tell us what this key can do, so we did not save it. Try again, or make a new read-only key." };
   if (extra.length)
-    return { ok: false, message: `This key can ${[...new Set(extra)].join(", ")}. Delete it on BingX and make a new key with Read only, no trading, no withdrawals.` };
+    return { ok: false, message: `This key has ${[...new Set(extra)].join(", ")} permission. Delete it on BingX and make a new key with Read only, no trading, no withdrawals.` };
   if (!canRead) return { ok: false, message: "This key has no read permission. Tick Read when you make the key." };
   return { ok: true };
 }

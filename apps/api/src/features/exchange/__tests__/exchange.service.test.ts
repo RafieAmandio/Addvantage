@@ -117,7 +117,7 @@ describe("connect", () => {
 
   it("rejects a key with trading permission and saves nothing", async () => {
     perms = { permissions: [1, 2, 3] };
-    await expect(exchangeService.connect(U, API_KEY, SECRET)).rejects.toThrow(/can spot trading, futures trading/);
+    await expect(exchangeService.connect(U, API_KEY, SECRET)).rejects.toThrow(/has spot trading, futures trading permission/);
     expect(db.conns).toHaveLength(0);
   });
 
