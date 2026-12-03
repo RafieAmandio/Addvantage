@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "@/features/marketing/landing.css";
-import { MarketingFooter } from "@/features/marketing/components/MarketingFooter";
 import { tvFonts } from "@/features/marketing/lib/fonts";
 import { HeroRidge } from "@/features/marketing/components/HeroRidge";
 import { landingData } from "@/features/marketing/lib/landing";
@@ -12,7 +11,6 @@ import {
   BATCH_STARTS,
   batchIsOpen,
 } from "@tradevantage/shared/schema";
-import { BatchAbout } from "@/features/batch/components/BatchAbout";
 import { WaitlistForm } from "@/features/batch/components/WaitlistForm";
 import { Countdown } from "@/features/batch/components/Countdown";
 
@@ -82,7 +80,6 @@ export default function BatchPage() {
         />
       </section>
 
-      <BatchAbout />
 
       {open && (
         <section
@@ -102,7 +99,6 @@ export default function BatchPage() {
           <BatchApplyForm />
         </section>
       )}
-      <MarketingFooter snapshot={false} />
     </main>
   );
 }
