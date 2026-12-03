@@ -37,7 +37,6 @@ export function WaitlistForm() {
 
   return (
     <form onSubmit={submit} noValidate className="w-full max-w-[520px]">
-      <p className="tv-eyebrow mb-4 text-tv-mute">By application only</p>
       <div
         className={
           "flex items-end gap-3 border-b pb-2 transition-colors " +
@@ -60,12 +59,11 @@ export function WaitlistForm() {
         </button>
       </div>
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" value={website} onChange={(e) => setWebsite(e.target.value)} />
-      <p
-        className={"mt-3 font-mono text-[11px] uppercase tracking-[0.14em] " + (error ? "text-tv-downpaper" : "text-tv-mute")}
-        role={error ? "alert" : undefined}
-      >
-        {error ?? "One email when it opens \u00b7 Nothing else"}
-      </p>
+      {error && (
+        <p role="alert" className="mt-3 font-mono text-[11px] uppercase tracking-[0.14em] text-tv-downpaper">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
