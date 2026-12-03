@@ -24,7 +24,8 @@ function frame(opts: { preheader: string; title: string; body: string; cta?: str
 <tr><td style="padding:56px 0 0;font-family:${SANS};font-weight:700;font-size:28px;line-height:1.15;letter-spacing:-0.8px;color:${INK};">${opts.title}</td></tr>
 <tr><td style="padding:16px 0 0;font-family:${SANS};font-size:16px;line-height:1.65;color:${GRAPHITE};">${opts.body}</td></tr>
 ${cta}
-<tr><td style="padding:56px 0 0;font-family:${MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTE};">TradeVantage &middot; Batch ${BATCH_CURRENT}</td></tr>
+<tr><td style="padding:48px 0 0;line-height:0;font-size:0;"><img src="${SITE}/email/batch-ridge.png" width="480" alt="" style="display:block;width:100%;max-width:480px;height:auto;border:0;" /></td></tr>
+<tr><td style="padding:20px 0 0;font-family:${MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTE};">TradeVantage &middot; Batch ${BATCH_CURRENT}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
