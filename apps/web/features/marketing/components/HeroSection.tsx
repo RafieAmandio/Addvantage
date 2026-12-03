@@ -40,8 +40,8 @@ export function MarketingNav({ home = "" }: { home?: "" | "/" }) {
             <Link href="/login" className="tv-btn tv-btn-sm px-3 text-tv-ink">
               <Roll label="Log in" />
             </Link>
-            <Link href="/signup" className="tv-btn tv-btn-sm tv-btn-ink">
-              <Roll label="Request access" />
+            <Link href="/batch" className="tv-btn tv-btn-sm tv-btn-ink">
+              <Roll label="Apply" />
             </Link>
           </div>
         </div>
@@ -64,8 +64,8 @@ function Copy() {
       </p>
       <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
         <Magnet>
-          <Link href="/signup" className="tv-btn tv-btn-ink w-full sm:w-auto">
-            <Roll label="Request access" />
+          <Link href="/batch" className="tv-btn tv-btn-ink w-full sm:w-auto">
+            <Roll label="Apply" />
             <span aria-hidden className="tv-arrow">
               →
             </span>

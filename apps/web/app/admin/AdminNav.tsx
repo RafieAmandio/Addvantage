@@ -20,6 +20,7 @@ const LINKS = [
   { href: "/admin/bulletin", label: "Bulletin", code: "13" },
   { href: "/admin/giveaway", label: "Giveaway", code: "14" },
   { href: "/admin/black-friday", label: "Black Friday", code: "15" },
+  { href: "/admin/batch", label: "Batch", code: "16" },
 ] as const;
 
 export function AdminNav() {

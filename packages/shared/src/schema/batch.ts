@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { applicantEmail } from "./early-access";
+
+/**
+ * Batch applications (tradevantage.gg/batch). Merit-based: people apply, the desk reviews, and only
+ * accepted applicants are invited to pay. No payment or price is taken here.
+ */
+
+// The batch new applications go into. Bump it when the next batch opens.
+export const BATCH_CURRENT = "2027";
+export const BATCH_STARTS = "Monday, 4 January 2027";
+/** Applications open at 00:00 WIB on BATCH_STARTS. The page counts down to it and the API refuses earlier submissions. */
+export const BATCH_OPENS_AT = "2027-01-04T00:00:00+07:00";
+export const batchIsOpen = (now = Date.now()) => now >= Date.parse(BATCH_OPENS_AT);
+
+export const BATCH_STATUSES = ["submitted", "accepted", "waitlisted", "declined"] as const;
+export type BatchStatus = (typeof BATCH_STATUSES)[number];
+export const BATCH_DECISIONS = ["accepted", "waitlisted", "declined"] as const;
+
+export const BATCH_EXPERIENCE = ["lt1", "1-3", "3-5", "5+"] as const;
+export const BATCH_EXPERIENCE_LABELS: Record<(typeof BATCH_EXPERIENCE)[number], string> = {
+  lt1: "Under 1 year",
+  "1-3": "1 to 3 years",
+  "3-5": "3 to 5 years",
+  "5+": "5 years or more",
+};
+export const BATCH_MARKETS = ["forex", "indices", "commodities", "crypto", "stocks"] as const;
+export const BATCH_BROKERS = ["exness", "bingx", "other", "none"] as const;
+
+const pick = { errorMap: () => ({ message: "Pick one" }) };
+const name = z.string().trim().min(2, "Enter your name").max(120);
+// Telegram handle or WhatsApp number, free text.
+const contact = z.string().trim().min(3, "Enter your Telegram or WhatsApp").max(120);
+
+export const BatchAnswersSchema = z.object({
+  experience: z.enum(BATCH_EXPERIENCE, pick),
+  markets: z.array(z.enum(BATCH_MARKETS)).min(1, "Pick at least one market").max(BATCH_MARKETS.length),
+  broker: z.enum(BATCH_BROKERS, pick),
+  // The two written answers are the filter: they show how someone trades, not just that they want in.
+  process: z.string().trim().min(80, "Write at least 80 characters").max(1500),
+  goal: z.string().trim().min(40, "Write at least 40 characters").max(1000),
+});
+export type BatchAnswers = z.infer<typeof BatchAnswersSchema>;
+
+export const BatchApplicationSchema = z.object({
+  email: applicantEmail,
+  name,
+  contact,
+  answers: BatchAnswersSchema,
+  // Honeypot: real users never fill this; bots do.
+  website: z.string().max(0).optional(),
+});
+export type BatchApplicationInput = z.infer<typeof BatchApplicationSchema>;
+
+export const BatchReviewSchema = z.object({
+  status: z.enum(BATCH_DECISIONS),
+  note: z.string().trim().max(500).optional(),
+});
+export type BatchReviewInput = z.infer<typeof BatchReviewSchema>;
+
+// Waitlist before applications open: just an email. The desk emails everyone on it when the form opens.
+export const BatchWaitlistSchema = z.object({
+  email: applicantEmail,
+  website: z.string().max(0).optional(),
+});
+export type BatchWaitlistInput = z.infer<typeof BatchWaitlistSchema>;

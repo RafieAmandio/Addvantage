@@ -31,6 +31,7 @@ import { shortLinksRoutes } from "./features/short-links/short-links.routes.js";
 import { reportsRoutes } from "./features/reports/reports.routes.js";
 import { bulletinRoutes } from "./features/bulletin/bulletin.routes.js";
 import { blackFridayRoutes } from "./features/black-friday/black-friday.routes.js";
+import { batchRoutes } from "./features/batch/batch.routes.js";
 import { giveawayRoutes } from "./features/giveaway/giveaway.routes.js";
 import { journalRoutes } from "./features/journal/journal.routes.js";
 
@@ -68,5 +69,6 @@ export function mountRoutes(app: Express) {
   app.use("/bulletin", bulletinRoutes);
   app.use("/giveaway", giveawayRoutes);
   app.use("/black-friday", blackFridayRoutes);
+  app.use("/batch", batchRoutes);
   app.use("/journal", journalRoutes);
 }

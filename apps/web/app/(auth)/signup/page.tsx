@@ -1,13 +1,13 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { SignupWizard } from "@/features/auth/components/SignupWizard";
-import { RegistrationClosed } from "@/features/auth/components/RegistrationClosed";
 
-export const metadata: Metadata = { title: "Request access" };
-
-// Public registration is invite-only for now — early access is the only way in.
+// Public registration is closed: the merit application at /batch is the only way in.
 // Set NEXT_PUBLIC_REGISTRATION_OPEN=1 at build time to reopen public sign-up.
 const REGISTRATION_OPEN = process.env.NEXT_PUBLIC_REGISTRATION_OPEN === "1";
 
+export const metadata = { title: "Apply" };
+
 export default function SignupPage() {
-  return REGISTRATION_OPEN ? <SignupWizard /> : <RegistrationClosed />;
+  if (!REGISTRATION_OPEN) redirect("/batch");
+  return <SignupWizard />;
 }

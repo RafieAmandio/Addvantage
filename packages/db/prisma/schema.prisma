@@ -720,3 +720,35 @@ model TraderSettings {
 
   @@map("trader_settings")
 }
+
+// Batch applications (tradevantage.gg/batch). Merit-based intake: apply, desk reviews, accepted
+// applicants are invited to pay. One application per email per batch.
+model BatchApplication {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch      String
+  email      String
+  name       String
+  contact    String
+  answers    Json
+  status     String    @default("submitted")
+  reviewNote String?   @map("review_note")
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([batch, email])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("batch_applications")
+}
+
+model BatchWaitlist {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batch      String
+  email      String
+  notifiedAt DateTime? @map("notified_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([batch, email])
+  @@map("batch_waitlist")
+}

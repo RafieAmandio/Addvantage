@@ -142,7 +142,7 @@ export function HeroRidge({ d, className }: { d: RidgeData; className?: string }
   }, []);
 
   useEffect(() => {
-    if (!size) return;
+    if (!size || size[0] < PX || size[1] < PX) return; // not laid out yet (hidden tab, collapsed box): a 0-wide canvas throws
     const w = Math.ceil((size[0] * (1 + 2 * OVER)) / PX);
     const h = Math.ceil(size[1] / PX);
     const lines = [d.back, d.mid, d.front].map((s, k) => ridgeLine(s, w, h, BANDS[k]!));

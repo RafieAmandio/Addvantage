@@ -75,8 +75,8 @@ export function LoginForm() {
 
       <p className="mt-8 border-t border-tv-stone pt-6 text-[15px] text-tv-graphite">
         New here?{" "}
-        <Link href="/signup" className="tv-link font-medium text-tv-ink">
-          Request access
+        <Link href="/batch" className="tv-link font-medium text-tv-ink">
+          Apply
         </Link>
       </p>
     </form>

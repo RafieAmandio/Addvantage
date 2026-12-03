@@ -25,8 +25,8 @@ export function MarketingFooter({ snapshot = true }: { snapshot?: boolean }) {
           <Link href="/login" className="tv-link">
             Log in
           </Link>
-          <Link href="/signup" className="tv-link">
-            Request access
+          <Link href="/batch" className="tv-link">
+            Apply
           </Link>
         </div>
       </div>

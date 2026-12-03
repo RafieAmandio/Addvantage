@@ -3,7 +3,7 @@ import { updateSession } from "@/lib/auth/middleware";
 
 // Serve the application flow on its own subdomain from the *same* web app
 // (no separate deployment). apply.tradevantage.gg/ rewrites to the internal
-// /early-access route; everything else on that host still resolves normally.
+// /batch application (merit-based, the only way in); everything else on that host still resolves normally.
 // early.tradevantage.gg stays as an alias so older links keep working.
 const APPLY_HOSTS = new Set(["apply.tradevantage.gg", "early.tradevantage.gg"]);
 // giveaway.tradevantage.gg/ rewrites to the internal /giveaway route.
@@ -16,7 +16,7 @@ export async function middleware(request: NextRequest) {
   if (request.nextUrl.pathname === "/") {
     if (APPLY_HOSTS.has(host)) {
       const url = request.nextUrl.clone();
-      url.pathname = "/early-access";
+      url.pathname = "/batch";
       return NextResponse.rewrite(url);
     }
     if (host === GIVEAWAY_HOST) {

@@ -1,5 +1,6 @@
 import { env } from "@/config/env.js";
 import { logger } from "@/config/logger.js";
+import { BATCH_EXPERIENCE_LABELS } from "@tradevantage/shared/schema";
 
 // Shared config for Jeff's Baileys bridge → the TradeVantage group. Returns null
 // (a no-op) unless the bridge URL + group JID are set. The @Anthony mention env
@@ -141,4 +142,23 @@ export async function notifyApplicationWhatsApp(
     .join("\n");
 
   await sendGroupText(cfg, message, "application whatsapp");
+}
+
+// Pings the group when someone applies to a batch. Text only, no answers: those live in the admin.
+export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: string; contact: string; experience: string }): Promise<void> {
+  const cfg = bridgeConfig();
+  if (!cfg) return;
+  const message = [
+    `🎯 *New Batch ${n.batch} application*`,
+    "",
+    `Name: ${n.name}`,
+    `Contact: ${n.contact}`,
+    `Experience: ${BATCH_EXPERIENCE_LABELS[n.experience as keyof typeof BATCH_EXPERIENCE_LABELS] ?? n.experience}`,
+    "",
+    cfg.mentionText.trim(),
+    `👉 ${env.SITE_URL}/admin/batch`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  await sendGroupText(cfg, message, "batch whatsapp");
 }

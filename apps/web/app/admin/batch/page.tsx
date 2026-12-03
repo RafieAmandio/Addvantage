@@ -1,0 +1,170 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { cn } from "@/lib/cn";
+import { API_BASE, getAccessToken } from "@/lib/api/client";
+import { BATCH_EXPERIENCE_LABELS, BATCH_STARTS, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
+
+interface Row {
+  id: string;
+  batch: string;
+  email: string;
+  name: string;
+  contact: string;
+  answers: BatchAnswers;
+  status: string;
+  reviewNote: string | null;
+  createdAt: string;
+}
+
+async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...opts,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json?.message || `API ${res.status}`);
+  return json.data as T;
+}
+
+const STATUS_STYLES: Record<string, string> = { submitted: "text-brand", accepted: "text-up", waitlisted: "text-white/60", declined: "text-down" };
+const btn =
+  "inline-flex h-8 items-center rounded-full border border-white/[0.14] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-raised disabled:opacity-40";
+const applied = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+
+interface WaitRow {
+  id: string;
+  email: string;
+  notifiedAt: string | null;
+}
+
+/** The pre-launch waitlist: how many, copy the emails, and one button that emails everyone not yet emailed. */
+function Waitlist() {
+  const [rows, setRows] = useState<WaitRow[] | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => apiFetch<WaitRow[]>("/batch/admin/waitlist").then(setRows, (e) => setMsg(e.message)), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const pending = rows?.filter((r) => !r.notifiedAt).length ?? 0;
+  async function notify() {
+    if (!confirm(`Email ${pending} people that applications are open? This sends real emails.`)) return;
+    setBusy(true);
+    try {
+      const r = await apiFetch<{ sent: number; failed: number }>("/batch/admin/waitlist/notify", { method: "POST" });
+      setMsg(`Sent ${r.sent}${r.failed ? `, ${r.failed} failed (press again to retry them)` : ""}.`);
+      await load();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-white/[0.08] px-4 py-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-medium text-white">Waitlist {rows ? rows.length : "..."}</p>
+        <p className="text-[13px] text-white/50">
+          {pending} not emailed yet. {batchIsOpen() ? "Applications are open." : `The open email unlocks ${BATCH_STARTS}, 00:00 WIB.`}
+        </p>
+        {msg && <p className="mt-1 text-[13px] text-white/70">{msg}</p>}
+      </div>
+      <button disabled={!rows?.length} onClick={() => navigator.clipboard.writeText(rows!.map((r) => r.email).join("\n")).then(() => setMsg("Emails copied."))} className={btn}>
+        Copy emails
+      </button>
+      <button disabled={busy || !pending || !batchIsOpen()} onClick={notify} className={cn(btn, "border-brand text-brand")}>
+        {busy ? "Sending" : "Email the waitlist"}
+      </button>
+    </section>
+  );
+}
+
+export default function AdminBatchPage() {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [filter, setFilter] = useState("submitted");
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await apiFetch<Row[]>("/batch/admin/applications"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load");
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function review(r: Row, status: "accepted" | "waitlisted" | "declined") {
+    const note = prompt(`Mark ${r.name} as ${status}? Optional note for the desk (not sent to the applicant):`);
+    if (note === null) return;
+    setBusy(r.id);
+    try {
+      await apiFetch(`/batch/admin/${r.id}/review`, { method: "POST", body: JSON.stringify({ status, note }) });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const count = (s: string) => rows.filter((r) => r.status === s).length;
+  const visible = filter === "all" ? rows : rows.filter((r) => r.status === filter);
+
+  return (
+    <div className="space-y-4">
+      {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
+      <Waitlist />
+      <div className="flex flex-wrap gap-2">
+        {["submitted", "accepted", "waitlisted", "declined", "all"].map((s) => (
+          <button key={s} onClick={() => setFilter(s)} className={cn(btn, filter === s && "bg-white text-black hover:bg-white")}>
+            {s === "submitted" ? "To review" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
+          </button>
+        ))}
+      </div>
+
+      <ul className="divide-y divide-white/[0.08] rounded-xl border border-white/[0.08]">
+        {visible.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-white/40">Nothing here</li>}
+        {visible.map((r) => (
+          <li key={r.id} className="px-4 py-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button onClick={() => setOpen(open === r.id ? null : r.id)} className="min-w-0 flex-1 text-left">
+                <p className="text-[15px] font-medium text-white">{r.name}</p>
+                <p className="truncate text-[13px] text-white/50">
+                  {r.email} · {r.contact} · {BATCH_EXPERIENCE_LABELS[r.answers.experience]} · {r.answers.markets.join(", ")} · {r.answers.broker}
+                </p>
+              </button>
+              <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}</span>
+              <span className="text-[12px] text-white/40">Batch {r.batch}, {applied(r.createdAt)}</span>
+              <div className="flex gap-2">
+                <button disabled={busy === r.id} onClick={() => review(r, "accepted")} className={btn}>Accept</button>
+                <button disabled={busy === r.id} onClick={() => review(r, "waitlisted")} className={btn}>Waitlist</button>
+                <button disabled={busy === r.id} onClick={() => review(r, "declined")} className={btn}>Decline</button>
+              </div>
+            </div>
+            {open === r.id && (
+              <dl className="mt-4 grid gap-4 text-[14px] leading-[1.55] text-white/80 md:grid-cols-2">
+                <div>
+                  <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">How they trade</dt>
+                  <dd className="mt-1 whitespace-pre-wrap">{r.answers.process}</dd>
+                </div>
+                <div>
+                  <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">What they want</dt>
+                  <dd className="mt-1 whitespace-pre-wrap">{r.answers.goal}</dd>
+                </div>
+                {r.reviewNote && <p className="text-[13px] text-white/50 md:col-span-2">Note: {r.reviewNote}</p>}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

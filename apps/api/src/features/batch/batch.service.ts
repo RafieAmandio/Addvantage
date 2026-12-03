@@ -1,0 +1,78 @@
+import { prisma } from "@/config/database.js";
+import { logger } from "@/config/logger.js";
+import { AppError } from "@/core/errors/index.js";
+import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider } from "@/integrations/email/index.js";
+import { notifyBatchApplicationWhatsApp } from "@/integrations/whatsapp/notify.js";
+import { BATCH_CURRENT, BATCH_STARTS, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput } from "@tradevantage/shared/schema";
+
+export const batchService = {
+  // One application per email per batch. Resubmitting before review replaces it; after review it's locked.
+  async submit(input: BatchApplicationInput) {
+    if (!batchIsOpen()) throw new AppError(`Applications open ${BATCH_STARTS}, 00:00 WIB.`, 403);
+    const key = { batch_email: { batch: BATCH_CURRENT, email: input.email } };
+    const existing = await prisma.batchApplication.findUnique({ where: key, select: { status: true } });
+    if (existing && existing.status !== "submitted") {
+      throw new AppError("This application has already been reviewed. We'll be in touch.", 409);
+    }
+    const data = { name: input.name, contact: input.contact, answers: input.answers };
+    const row = await prisma.batchApplication.upsert({
+      where: key,
+      update: data,
+      create: { batch: BATCH_CURRENT, email: input.email, ...data },
+    });
+    if (!existing) {
+      notifyBatchApplicationWhatsApp({ batch: BATCH_CURRENT, name: input.name, contact: input.contact, experience: input.answers.experience }).catch(() => {});
+    }
+    logger.info({ id: row.id, batch: BATCH_CURRENT }, "batch: application submitted");
+    return { id: row.id };
+  },
+
+  list: () => prisma.batchApplication.findMany({ orderBy: { createdAt: "desc" } }),
+
+  async review(id: string, input: BatchReviewInput) {
+    const row = await prisma.batchApplication.findUnique({ where: { id }, select: { id: true } });
+    if (!row) throw new AppError("Application not found", 404);
+    return prisma.batchApplication.update({
+      where: { id },
+      data: { status: input.status, reviewNote: input.note ?? null, reviewedAt: new Date() },
+    });
+  },
+
+  // Before applications open. Joining twice is a no-op, so only the first join gets the confirmation.
+  async joinWaitlist({ email }: BatchWaitlistInput) {
+    const key = { batch_email: { batch: BATCH_CURRENT, email } };
+    if (await prisma.batchWaitlist.findUnique({ where: key, select: { id: true } })) return { joined: true };
+    await prisma.batchWaitlist.create({ data: { batch: BATCH_CURRENT, email } });
+    const provider = getEmailProvider();
+    if (provider) {
+      const m = batchWaitlistJoinedEmail();
+      provider.sendHtml({ to: { email }, subject: m.subject, html: m.html }).catch((err) => logger.error({ err: String(err) }, "batch: waitlist confirmation failed"));
+    }
+    logger.info({ batch: BATCH_CURRENT }, "batch: waitlist join");
+    return { joined: true };
+  },
+
+  waitlist: () => prisma.batchWaitlist.findMany({ where: { batch: BATCH_CURRENT }, orderBy: { createdAt: "desc" } }),
+
+  // The desk presses this once applications are open. Only people not yet emailed are sent to, so it is safe to press again.
+  async notifyWaitlist() {
+    if (!batchIsOpen()) throw new AppError(`Applications are not open yet. They open ${BATCH_STARTS}, 00:00 WIB.`, 409);
+    const provider = getEmailProvider();
+    if (!provider) throw new AppError("Email is not configured on this server", 503);
+    const rows = await prisma.batchWaitlist.findMany({ where: { batch: BATCH_CURRENT, notifiedAt: null }, select: { id: true, email: true } });
+    const m = batchWaitlistOpenEmail();
+    let sent = 0;
+    // ponytail: sequential sends, fine for a few thousand; batch through the provider's bulk API if the list gets bigger.
+    for (const r of rows) {
+      try {
+        await provider.sendHtml({ to: { email: r.email }, subject: m.subject, html: m.html });
+        await prisma.batchWaitlist.update({ where: { id: r.id }, data: { notifiedAt: new Date() } });
+        sent++;
+      } catch (err) {
+        logger.error({ err: String(err), id: r.id }, "batch: waitlist open email failed");
+      }
+    }
+    logger.info({ sent, failed: rows.length - sent }, "batch: waitlist notified");
+    return { sent, failed: rows.length - sent };
+  },
+};
