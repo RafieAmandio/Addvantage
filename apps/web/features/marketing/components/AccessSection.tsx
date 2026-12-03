@@ -92,13 +92,13 @@ export function AccessSection() {
               <tr className="hidden md:table-row">
                 <td className="pr-3 pt-4 align-top text-[13px] text-tv-mute">VIP+ carries everything in Free.</td>
                 <td className="px-1 pt-4 align-top">
-                  <Link href="/signup" className="tv-btn tv-btn-line tv-btn-sm w-full">
+                  <Link href="/batch" className="tv-btn tv-btn-line tv-btn-sm w-full">
                     <Roll label="Start free" />
                   </Link>
                 </td>
                 <td className="px-1 pt-4 align-top">
-                  <Link href="/signup" className="tv-btn tv-btn-ink tv-btn-sm w-full">
-                    <Roll label="Request access" />
+                  <Link href="/batch" className="tv-btn tv-btn-ink tv-btn-sm w-full">
+                    <Roll label="Apply" />
                     <span aria-hidden className="tv-arrow">
                       →
                     </span>
@@ -110,13 +110,13 @@ export function AccessSection() {
           {/* Phone: the two asks stacked under the sheet, full width. */}
           <div className="mt-5 flex flex-col gap-3 md:hidden">
             <p className="text-[13px] text-tv-mute">VIP+ carries everything in Free.</p>
-            <Link href="/signup" className="tv-btn tv-btn-ink w-full">
-              <Roll label="Request access" />
+            <Link href="/batch" className="tv-btn tv-btn-ink w-full">
+              <Roll label="Apply" />
               <span aria-hidden className="tv-arrow">
                 →
               </span>
             </Link>
-            <Link href="/signup" className="tv-btn tv-btn-line w-full">
+            <Link href="/batch" className="tv-btn tv-btn-line w-full">
               <Roll label="Start free" />
             </Link>
           </div>

@@ -13,7 +13,7 @@ const read = marketNow;
 function Meta({ r }: { r: Read }) {
   return (
     <p className="tv-eyebrow flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-tv-ink/25 pb-4">
-      <span>Request access</span>
+      <span>Apply</span>
       <span className="flex items-center gap-2 tabular-nums" aria-live="off">
         {/* Filled while a session is open, hollow while every market is shut. */}
         <span className={cn("h-2 w-2 border border-tv-ink", r?.sessions.some((s) => s.open) && "bg-tv-ink")} aria-hidden />
@@ -89,8 +89,8 @@ export function CloseSection() {
             </h2>
             <div className="mt-8 flex w-full max-w-[520px] flex-col gap-3 sm:flex-row">
               <Magnet>
-                <Link href="/signup" className="tv-btn tv-btn-ink w-full px-8 sm:w-auto">
-                  <Roll label="Request access" />
+                <Link href="/batch" className="tv-btn tv-btn-ink w-full px-8 sm:w-auto">
+                  <Roll label="Apply" />
                   <span aria-hidden className="tv-arrow">
                     →
                   </span>
