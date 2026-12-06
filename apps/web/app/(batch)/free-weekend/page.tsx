@@ -32,7 +32,16 @@ export default function FreeWeekendPage() {
         <HeroRidge d={landingData().ridge} className="relative hidden h-[30svh] min-h-[180px] shrink-0 lg:block" />
       </aside>
       <section className="px-5 pb-20 pt-8 md:px-10 lg:flex lg:min-h-svh lg:items-start lg:justify-center lg:pt-[12vh]">
-        <StreamApplyForm />
+        <div className="w-full max-w-[480px]">
+          <StreamApplyForm />
+          <p className="mt-12 text-[14px] text-tv-mute">
+            Problem with the form? Message{" "}
+            <a href="https://t.me/amandiooo" target="_blank" rel="noopener noreferrer" className="font-medium text-tv-ink hover:opacity-70">
+              @amandiooo
+            </a>{" "}
+            on Telegram.
+          </p>
+        </div>
       </section>
     </main>
   );
