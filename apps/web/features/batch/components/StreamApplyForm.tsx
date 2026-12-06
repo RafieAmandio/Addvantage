@@ -207,7 +207,7 @@ function ShotTile({ label, href, shot, onFile }: { label: string; href: string; 
       <label htmlFor={id} className="flex aspect-[4/3] cursor-pointer items-center justify-center overflow-hidden rounded-[8px] border border-dashed border-tv-mute/60 text-center hover:border-tv-ink">
         {shot.preview ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={shot.preview} alt={`${label} screenshot`} className={cn("h-full w-full object-cover", shot.busy && "opacity-50")} />
+          <img src={shot.preview} alt={`${label} screenshot`} className={cn("h-full w-full bg-tv-paper object-contain", shot.busy && "opacity-50")} />
         ) : (
           <span className="px-4 text-[14px] leading-[1.4] text-tv-graphite">
             Upload screenshot
