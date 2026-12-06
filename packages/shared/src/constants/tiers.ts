@@ -27,7 +27,7 @@ export const TIER_RATE_LIMIT_HOURLY: Record<Tier, number> = {
 // Routes only VIP opens (the sidebar's PRO items). Everything else is open to `free`.
 const VIP_ROUTES = ["/app/plan", "/app/consult", "/app/unlocks", "/app/upgrades"];
 // The whole of what a `crypto` account opens: crypto tools, news and account basics.
-const CRYPTO_ROUTES = ["/app/news", "/app/unlocks", "/app/upgrades", "/app/settings", "/app/subscription"];
+const CRYPTO_ROUTES = ["/app/news", "/app/unlocks", "/app/upgrades", "/app/settings", "/app/subscription", "/app/recap-2026"];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 

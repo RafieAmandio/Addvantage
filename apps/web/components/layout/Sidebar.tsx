@@ -68,6 +68,7 @@ function isActive(pathname: string, href: string) {
 export function routeMeta(pathname: string): { title: string; tagline: string } {
   const sym = pathname.match(/^\/app\/instrument\/([^/]+)/)?.[1];
   if (sym) return { title: decodeURIComponent(sym).toUpperCase(), tagline: "Price, levels, plan and news for one instrument." };
+  if (pathname.startsWith("/app/recap-2026")) return { title: "2026 Recap", tagline: "Every call from our first six months, checked on real price." };
   const chart = pathname.match(/^\/app\/chart\/([^/]+)/)?.[1];
   if (chart) return { title: `${decodeURIComponent(chart).toUpperCase()} chart`, tagline: "Price with the news and macro events that moved it." };
   const hit = [...nav].sort((a, b) => b.href.length - a.href.length).find((n) => isActive(pathname, n.href));
