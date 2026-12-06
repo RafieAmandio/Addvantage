@@ -61,6 +61,8 @@ async function fetchRsi(
     outputsize: "1",
     apikey: apiKey,
     format: "JSON",
+    // Default is exchange time; toIsoUtc below treats datetime as UTC (same as atr/gaps/bars).
+    timezone: "UTC",
   });
 
   const raw = await retry(
