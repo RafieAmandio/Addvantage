@@ -128,7 +128,9 @@ describe("stream form", () => {
 });
 
 describe("batchService.notifyStream", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   it("emails accepted stream rows once, skipping ones already emailed", async () => {
     db.batchApplication.findMany.mockResolvedValue([

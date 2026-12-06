@@ -4,20 +4,20 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { API_BASE } from "@/lib/api/client";
 import {
-  BatchAnswersSchema,
+  StreamAnswersSchema,
   StreamLeadSchema,
   STREAM_RESULT_TIME,
   type BatchAnswers,
 } from "@tradevantage/shared/schema";
 import { startStreamLead, submitStreamApplication } from "@/features/batch/actions";
-import { BROKERS, Choices, EXPERIENCE, Field, MARKETS, errCls, input } from "./BatchApplyForm";
+import { Choices, EXPERIENCE, Field, MARKETS, errCls, input } from "./BatchApplyForm";
 
 const INSTAGRAM_URL = "https://www.instagram.com/tradevantage.gg";
 const TIKTOK_URL = "https://www.tiktok.com/@tradevantage.gg";
 
 const STEPS = ["You", "Your trading", "Follow"] as const;
 type Shot = { url?: string; preview?: string; busy?: boolean; error?: string };
-type Answers = Partial<BatchAnswers> & { markets: BatchAnswers["markets"] };
+type Answers = Pick<Partial<BatchAnswers>, "experience"> & { markets: BatchAnswers["markets"] };
 
 const issues = (e: { issues: { path: (string | number)[]; message: string }[] }) => {
   const out: Record<string, string> = {};
@@ -30,7 +30,7 @@ export function StreamApplyForm() {
   const [lead, setLead] = useState({ name: "", email: "", telegram: "" });
   const [website, setWebsite] = useState(""); // honeypot
   const [id, setId] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Answers>({ markets: [], process: "", goal: "" });
+  const [answers, setAnswers] = useState<Answers>({ markets: [] });
   const [shots, setShots] = useState<{ instagram: Shot; tiktok: Shot }>({ instagram: {}, tiktok: {} });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -60,7 +60,7 @@ export function StreamApplyForm() {
   }
 
   function checkAnswers() {
-    const parsed = BatchAnswersSchema.safeParse(answers);
+    const parsed = StreamAnswersSchema.safeParse(answers);
     if (!parsed.success) return setErrors(issues(parsed.error));
     go(2);
   }
@@ -98,10 +98,8 @@ export function StreamApplyForm() {
   if (result) {
     return (
       <div className="w-full max-w-[480px] pt-4 lg:pt-10">
-        <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-tv-mute">
-          {result === "already" ? "Already received" : `Application #${String(result.number).padStart(4, "0")}`}
-        </p>
-        <h2 className="mt-4 text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.02] tracking-[-0.035em]">
+        <SeatScene />
+        <h2 className="mt-10 text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.02] tracking-[-0.035em]">
           {result === "already" ? "You already applied." : "You\u2019re in the running."}
         </h2>
         <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">
@@ -112,8 +110,8 @@ export function StreamApplyForm() {
   }
 
   const HEAD = [
-    { title: "Who are you?", sub: "We save this step right away." },
-    { title: "How do you trade?", sub: "Plain words are fine. Nobody gets marked down for being new." },
+    { title: "Who are you?", sub: `Results by email at ${STREAM_RESULT_TIME} today.` },
+    { title: "How do you trade?", sub: "Two quick ones." },
     { title: "Follow the desk.", sub: "Follow us on one or both, then upload a screenshot that shows you following." },
   ][step]!;
 
@@ -163,13 +161,6 @@ export function StreamApplyForm() {
         <div className="space-y-8">
           <Choices label="How long have you traded?" error={errors.experience} options={EXPERIENCE} isOn={(v) => answers.experience === v} onPick={(v) => answer("experience", v as BatchAnswers["experience"])} />
           <Choices label="Which markets?" hint="Pick all that apply." error={errors.markets} options={MARKETS} isOn={(v) => answers.markets.includes(v as never)} onPick={(v) => toggleMarket(v as BatchAnswers["markets"][number])} multi />
-          <Choices label="Where is your live account?" error={errors.broker} options={BROKERS} isOn={(v) => answers.broker === v} onPick={(v) => answer("broker", v as BatchAnswers["broker"])} />
-          <Field id="process" label="How do you trade today?" hint="Your setup, timeframe and risk per trade." error={errors.process}>
-            <textarea id="process" rows={4} className={cn(input, "py-3 leading-[1.5]")} value={answers.process} onChange={(e) => answer("process", e.target.value)} aria-invalid={!!errors.process} />
-          </Field>
-          <Field id="goal" label="What do you want from the weekend?" error={errors.goal}>
-            <textarea id="goal" rows={3} className={cn(input, "py-3 leading-[1.5]")} value={answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
-          </Field>
           <div className="pt-1">
             <button type="button" onClick={checkAnswers} className={primary}>
               Continue <span aria-hidden>&rarr;</span>
@@ -223,5 +214,47 @@ function ShotRow({ label, href, shot, onFile }: { label: string; href: string; s
         Follow &#8599;
       </a>
     </div>
+  );
+}
+
+// Done-screen illustration: an isometric desk with an empty yellow seat facing you.
+// Each box shows three faces in flat light/mid/dark bands with an ink outline.
+type Pal = readonly [string, string, string]; // top, left (+y), right (+x)
+const PAPER: Pal = ["#F4F3EF", "#DCDAD3", "#B9B7B0"];
+const FLOOR: Pal = ["#E9E7E1", "#CFCDC6", "#B0AEA7"];
+const SCREEN: Pal = ["#5D5F64", "#111214", "#3A3C40"];
+const GOLD: Pal = ["#FFE87A", "#FFD400", "#D9B400"];
+const iso = (x: number, y: number, z: number) => [(x - y) * 0.866, (x + y) * 0.5 - z] as const;
+const pts = (a: (readonly [number, number, number])[]) => a.map(([x, y, z]) => iso(x, y, z).map((n) => n.toFixed(1)).join(",")).join(" ");
+function Box({ x, y, z, w, d, h, c }: { x: number; y: number; z: number; w: number; d: number; h: number; c: Pal }) {
+  const t = z + h, X = x + w, Y = y + d;
+  const line = { stroke: "#111214", strokeWidth: 1.4, strokeLinejoin: "round" as const };
+  return (
+    <g {...line}>
+      <polygon points={pts([[x, Y, z], [X, Y, z], [X, Y, t], [x, Y, t]])} fill={c[1]} />
+      <polygon points={pts([[X, y, z], [X, Y, z], [X, Y, t], [X, y, t]])} fill={c[2]} />
+      <polygon points={pts([[x, y, t], [X, y, t], [X, Y, t], [x, Y, t]])} fill={c[0]} />
+    </g>
+  );
+}
+function SeatScene() {
+  // The chart on the monitor face (plane y = 31): [x, z] points.
+  const chart: [number, number][] = [[39, 57], [46, 59], [52, 58], [58, 64], [63, 62], [69, 70], [74, 68], [78, 76]];
+  return (
+    <svg viewBox="-110 -58 220 190" className="w-full max-w-[360px]" role="img" aria-label="An empty seat at the desk">
+      <Box x={0} y={0} z={-6} w={120} d={120} h={6} c={FLOOR} />
+      {[[22, 22], [86, 22], [22, 52], [86, 52]].map(([lx, ly]) => (
+        <Box key={`${lx}${ly}`} x={lx!} y={ly!} z={0} w={3} d={3} h={40} c={PAPER} />
+      ))}
+      <Box x={18} y={18} z={40} w={74} d={40} h={4} c={PAPER} />
+      <Box x={55} y={22} z={44} w={6} d={6} h={10} c={SCREEN} />
+      <Box x={34} y={28} z={52} w={48} d={3} h={30} c={SCREEN} />
+      <polyline points={pts(chart.map(([cx, cz]) => [cx, 31, cz] as const))} fill="none" stroke="#FFD400" strokeWidth="2" strokeLinejoin="round" />
+      {[[50, 68], [72, 68], [50, 88], [72, 88]].map(([lx, ly]) => (
+        <Box key={`c${lx}${ly}`} x={lx!} y={ly!} z={0} w={3} d={3} h={22} c={GOLD} />
+      ))}
+      <Box x={48} y={66} z={22} w={28} d={4} h={34} c={GOLD} />
+      <Box x={48} y={66} z={22} w={28} d={26} h={5} c={GOLD} />
+    </svg>
   );
 }

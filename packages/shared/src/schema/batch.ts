@@ -81,10 +81,12 @@ export const StreamLeadSchema = z.object({
 });
 export type StreamLeadInput = z.infer<typeof StreamLeadSchema>;
 
+// The stream form only asks experience and markets.
+export const StreamAnswersSchema = BatchAnswersSchema.pick({ experience: true, markets: true });
 export const StreamSubmitSchema = z.object({
   id: z.string().uuid(),
   email: applicantEmail,
-  answers: BatchAnswersSchema,
+  answers: StreamAnswersSchema,
   follow: z
     .object({ instagram: z.string().url().optional(), tiktok: z.string().url().optional() })
     .refine((f) => f.instagram || f.tiktok, "Upload a screenshot of you following us"),

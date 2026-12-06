@@ -5,7 +5,6 @@ import { tvFonts } from "@/features/marketing/lib/fonts";
 import { HeroRidge } from "@/features/marketing/components/HeroRidge";
 import { landingData } from "@/features/marketing/lib/landing";
 import { StreamApplyForm } from "@/features/batch/components/StreamApplyForm";
-import { STREAM_RESULT_TIME } from "@tradevantage/shared/schema";
 
 export const metadata: Metadata = {
   title: { absolute: "Free weekend | TradeVantage" },
@@ -14,12 +13,6 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = { themeColor: "#F4F3EF" };
-
-const FACTS = [
-  ["Today only", "Open during the live stream"],
-  ["Three steps", "About five minutes"],
-  ["Results", `By email at ${STREAM_RESULT_TIME} today`],
-] as const;
 
 // Split layout: the brand panel (paper, ridge) on the left, the form on white on the right.
 // On a phone the panel shrinks to a short header above the form.
@@ -34,17 +27,7 @@ export default function FreeWeekendPage() {
           </Link>
         </div>
         <div className="px-5 pb-7 pt-8 md:px-10 lg:flex-1 lg:pt-[12vh]">
-          <p className="tv-eyebrow text-tv-mute">Live stream &middot; Free weekend</p>
-          <h1 className="mt-4 text-[clamp(2.5rem,5.5vw,4.75rem)] font-semibold leading-[0.95] tracking-[-0.04em]">Earn your seat.</h1>
-          <dl className="mt-10 hidden max-w-[380px] divide-y divide-tv-stone border-y border-tv-stone lg:block">
-            {FACTS.map(([k, v]) => (
-              <div key={k} className="flex items-baseline justify-between gap-6 py-3.5">
-                <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-tv-mute">{k}</dt>
-                <dd className="text-right text-[15px] text-tv-ink">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.12em] text-tv-mute lg:hidden">Results by email at {STREAM_RESULT_TIME} today</p>
+          <h1 className="text-[clamp(3rem,7.5vw,7rem)] font-semibold leading-[0.9] tracking-[-0.045em]">Earn your<br className="hidden lg:block" /> seat.</h1>
         </div>
         <HeroRidge d={landingData().ridge} className="relative hidden h-[30svh] min-h-[180px] shrink-0 lg:block" />
       </aside>

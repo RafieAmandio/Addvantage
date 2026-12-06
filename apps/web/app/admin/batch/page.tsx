@@ -176,7 +176,7 @@ export default function AdminBatchPage() {
               <button onClick={() => setOpen(open === r.id ? null : r.id)} className="min-w-0 flex-1 text-left">
                 <p className="text-[15px] font-medium text-white">{r.name}</p>
                 <p className="truncate text-[13px] text-white/50">
-                  {r.email} · {r.contact} · {r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")} · ${r.answers.broker}` : "Only step 1"}
+                  {r.email} · {r.contact} · {r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")}${r.answers.broker ? ` · ${r.answers.broker}` : ""}` : "Only step 1"}
                 </p>
               </button>
               <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}{r.answers.notifiedAt ? " · emailed" : ""}</span>
@@ -189,14 +189,14 @@ export default function AdminBatchPage() {
             </div>
             {open === r.id && (
               <dl className="mt-4 grid gap-4 text-[14px] leading-[1.55] text-white/80 md:grid-cols-2">
-                <div>
+                {r.answers.process && (<div>
                   <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">How they trade</dt>
                   <dd className="mt-1 whitespace-pre-wrap">{r.answers.process}</dd>
-                </div>
-                <div>
+                </div>)}
+                {r.answers.goal && (<div>
                   <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">What they want</dt>
                   <dd className="mt-1 whitespace-pre-wrap">{r.answers.goal}</dd>
-                </div>
+                </div>)}
                 {r.answers.follow && (
                   <div className="flex flex-wrap gap-3 md:col-span-2">
                     {(["instagram", "tiktok"] as const).map((k) =>
