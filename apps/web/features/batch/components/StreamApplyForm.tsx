@@ -12,7 +12,6 @@ import {
 import { startStreamLead, submitStreamApplication } from "@/features/batch/actions";
 import { BROKERS, Choices, EXPERIENCE, Field, MARKETS, errCls, input } from "./BatchApplyForm";
 
-// TODO(dio): the real profile links.
 const INSTAGRAM_URL = "https://www.instagram.com/tradevantage.gg";
 const TIKTOK_URL = "https://www.tiktok.com/@tradevantage.gg";
 
