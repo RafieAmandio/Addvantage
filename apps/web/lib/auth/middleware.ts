@@ -12,7 +12,7 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const isProtected =
-    pathname.startsWith("/app") || pathname.startsWith("/admin");
+    pathname === "/app" || pathname.startsWith("/app/") || pathname.startsWith("/admin");
 
   if (!isProtected) {
     return NextResponse.next({ request });

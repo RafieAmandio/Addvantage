@@ -11,7 +11,8 @@ interface Row {
   email: string;
   name: string;
   contact: string;
-  answers: BatchAnswers;
+  // Empty for stream rows that only finished step 1 (status "started"). Stream rows also carry follow screenshots.
+  answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string } };
   status: string;
   reviewNote: string | null;
   createdAt: string;
@@ -123,9 +124,9 @@ export default function AdminBatchPage() {
       {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
       <Waitlist />
       <div className="flex flex-wrap gap-2">
-        {["submitted", "accepted", "waitlisted", "declined", "all"].map((s) => (
+        {["submitted", "started", "accepted", "waitlisted", "declined", "all"].map((s) => (
           <button key={s} onClick={() => setFilter(s)} className={cn(btn, filter === s && "bg-white text-black hover:bg-white")}>
-            {s === "submitted" ? "To review" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
+            {s === "submitted" ? "To review" : s === "started" ? "Step 1 only" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
           </button>
         ))}
       </div>
@@ -138,7 +139,7 @@ export default function AdminBatchPage() {
               <button onClick={() => setOpen(open === r.id ? null : r.id)} className="min-w-0 flex-1 text-left">
                 <p className="text-[15px] font-medium text-white">{r.name}</p>
                 <p className="truncate text-[13px] text-white/50">
-                  {r.email} · {r.contact} · {BATCH_EXPERIENCE_LABELS[r.answers.experience]} · {r.answers.markets.join(", ")} · {r.answers.broker}
+                  {r.email} · {r.contact} · {r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")} · ${r.answers.broker}` : "Only step 1"}
                 </p>
               </button>
               <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}</span>
@@ -159,6 +160,19 @@ export default function AdminBatchPage() {
                   <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">What they want</dt>
                   <dd className="mt-1 whitespace-pre-wrap">{r.answers.goal}</dd>
                 </div>
+                {r.answers.follow && (
+                  <div className="flex flex-wrap gap-3 md:col-span-2">
+                    {(["instagram", "tiktok"] as const).map((k) =>
+                      r.answers.follow?.[k] ? (
+                        <a key={k} href={r.answers.follow[k]} target="_blank" rel="noopener noreferrer" className="block">
+                          <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">{k}</span>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={r.answers.follow[k]} alt={`${k} follow screenshot`} className="mt-1 h-48 w-auto rounded-lg border border-white/10" />
+                        </a>
+                      ) : null,
+                    )}
+                  </div>
+                )}
                 {r.reviewNote && <p className="text-[13px] text-white/50 md:col-span-2">Note: {r.reviewNote}</p>}
               </dl>
             )}

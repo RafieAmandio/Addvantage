@@ -10,26 +10,26 @@ import {
 } from "@tradevantage/shared/schema";
 import { submitBatchApplication } from "@/features/batch/actions";
 
-const MARKETS = [
+export const MARKETS = [
   { value: "forex", label: "Forex" },
   { value: "indices", label: "Indices" },
   { value: "commodities", label: "Commodities" },
   { value: "crypto", label: "Crypto" },
   { value: "stocks", label: "Stocks" },
 ] as const;
-const BROKERS = [
+export const BROKERS = [
   { value: "exness", label: "Exness" },
   { value: "bingx", label: "BingX" },
   { value: "other", label: "Another broker" },
   { value: "none", label: "No live account yet" },
 ] as const;
-const EXPERIENCE = BATCH_EXPERIENCE.map((v) => ({ value: v, label: BATCH_EXPERIENCE_LABELS[v] }));
+export const EXPERIENCE = BATCH_EXPERIENCE.map((v) => ({ value: v, label: BATCH_EXPERIENCE_LABELS[v] }));
 
-const input =
+export const input =
   "mt-2 w-full rounded-[10px] border border-tv-stone bg-tv-white px-3.5 text-[16px] text-tv-ink outline-none transition-colors placeholder:text-tv-mute/70 hover:border-tv-graphite focus:border-tv-ink aria-[invalid=true]:border-tv-downpaper";
 const labelCls = "block text-[15px] font-medium text-tv-ink";
 const hintCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-mute";
-const errCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-downpaper";
+export const errCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-downpaper";
 
 type Form = { email: string; name: string; contact: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
 
@@ -134,7 +134,7 @@ function Section({ n, title, children }: { n: string; title: string; children: R
   );
 }
 
-function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className={labelCls}>{label}</label>
@@ -144,7 +144,7 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
   );
 }
 
-function Choices({
+export function Choices({
   label,
   hint,
   error,

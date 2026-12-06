@@ -1,7 +1,7 @@
 "use server";
 
 import { apiPost } from "@/lib/api/client-server";
-import { BatchApplicationSchema, BatchWaitlistSchema } from "@tradevantage/shared/schema";
+import { BatchApplicationSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
 
 type Result = { ok: true } | { ok: false; error: "invalid" | "reviewed" | "failed"; message?: string };
 
@@ -26,5 +26,28 @@ export async function joinBatchWaitlist(input: unknown): Promise<{ ok: boolean }
     return { ok: true };
   } catch {
     return { ok: false };
+  }
+}
+
+// Stream form (tradevantage.gg/apply). Step 1 is saved on its own so drop-offs are kept.
+export async function startStreamLead(input: unknown): Promise<{ ok: true; id: string; done: boolean } | { ok: false }> {
+  const parsed = StreamLeadSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  try {
+    const data = await apiPost<{ id: string; done: boolean }>("/batch/stream/lead", parsed.data);
+    return { ok: true, ...data };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function submitStreamApplication(input: unknown): Promise<{ ok: true; number: number } | { ok: false; message?: string }> {
+  const parsed = StreamSubmitSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  try {
+    const data = await apiPost<{ number: number }>("/batch/stream/submit", parsed.data);
+    return { ok: true, number: data.number };
+  } catch (err) {
+    return { ok: false, message: (err as { apiMessage?: string }).apiMessage };
   }
 }

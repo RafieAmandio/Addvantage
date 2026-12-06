@@ -64,3 +64,29 @@ export const BatchWaitlistSchema = z.object({
   website: z.string().max(0).optional(),
 });
 export type BatchWaitlistInput = z.infer<typeof BatchWaitlistSchema>;
+
+// Stream intake (tradevantage.gg/apply): a one-day form for a live stream. Stored as batch
+// applications under its own batch key, so the admin and review flow are shared.
+export const STREAM_BATCH = "stream-2026-12-06";
+export const STREAM_RESULT_TIME = "16:00 WIB";
+
+const telegram = z.string().trim().min(2, "Enter your Telegram").max(64);
+
+// Step 1. Saved the moment they continue, so drop-offs are still captured.
+export const StreamLeadSchema = z.object({
+  name,
+  email: applicantEmail,
+  telegram,
+  website: z.string().max(0).optional(),
+});
+export type StreamLeadInput = z.infer<typeof StreamLeadSchema>;
+
+export const StreamSubmitSchema = z.object({
+  id: z.string().uuid(),
+  email: applicantEmail,
+  answers: BatchAnswersSchema,
+  follow: z
+    .object({ instagram: z.string().url().optional(), tiktok: z.string().url().optional() })
+    .refine((f) => f.instagram || f.tiktok, "Upload a screenshot of you following us"),
+});
+export type StreamSubmitInput = z.infer<typeof StreamSubmitSchema>;
