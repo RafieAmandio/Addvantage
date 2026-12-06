@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { AtrZoneId } from "@/features/atr/types";
 import type { ForexTier } from "@tradevantage/shared";
-import { formatWibTime } from "@/lib/cn";
+import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
 import { TextTabs } from "@/components/ui/TextTabs";
 import { ATR_ZONE_CONFIG, ATR_ZONES_ORDERED, GROUP_LABELS } from "@/features/atr/lib/zones";
@@ -74,7 +74,7 @@ export default function AtrClient() {
           sub={
             <>
               Share of the 20-day ATR travelled today, grouped by market.
-              {data?.updatedAt && <span className="text-white/30"> Updated {formatWibTime(data.updatedAt)} WIB</span>}
+              {data?.updatedAt && <span className="text-white/30"> Updated {formatWibDateTime(data.updatedAt)}</span>}
             </>
           }
           action={<TextTabs options={TIERS} value={activeTier} onChange={setActiveTier} label="Tier" className="hidden sm:flex" />}

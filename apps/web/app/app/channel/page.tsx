@@ -3,6 +3,7 @@ import { Panel } from "@/components/ui/Panel";
 import { cn, formatDate, formatWibTime } from "@/lib/cn";
 import { apiGet } from "@/lib/api/client-server";
 import Link from "next/link";
+import { HASHTAGS } from "@tradevantage/shared";
 import { ChannelThreadNav } from "./ChannelThreadNav";
 
 export const metadata: Metadata = { title: "Channel" };
@@ -97,15 +98,22 @@ export default async function ChannelPage({
                     )}
                     {p.tags.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-1.5">
-                        {p.tags.map((t) => (
-                          <Link
-                            key={t}
-                            href={`/app/tags/${t}`}
-                            className="rounded-full border border-white/[0.12] px-2 py-px text-[11px] text-white/60 transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
-                          >
-                            #{t}
-                          </Link>
-                        ))}
+                        {p.tags.map((t) =>
+                          // Channel tags are free text; only taxonomy tags have a page.
+                          (HASHTAGS as readonly string[]).includes(t) ? (
+                            <Link
+                              key={t}
+                              href={`/app/tags/${t}`}
+                              className="rounded-full border border-white/[0.12] px-2 py-px text-[11px] text-white/60 transition-colors hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
+                            >
+                              #{t}
+                            </Link>
+                          ) : (
+                            <span key={t} className="rounded-full border border-white/[0.12] px-2 py-px text-[11px] text-white/60">
+                              #{t}
+                            </span>
+                          ),
+                        )}
                       </div>
                     )}
                   </article>
