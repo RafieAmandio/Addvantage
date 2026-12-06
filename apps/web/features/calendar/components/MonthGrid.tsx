@@ -26,7 +26,9 @@ export function MonthGrid({
     const ymd = wibYmd(e.ts);
     byDay.set(ymd, [...(byDay.get(ymd) ?? []), e]);
   }
-  for (const [, list] of byDay) list.sort((a, b) => a.ts.localeCompare(b.ts));
+  // A cell only fits a few lines: high impact first, then by time, so FOMC never hides under "+29 more".
+  const RANK = { high: 0, medium: 1, low: 2 } as const;
+  for (const [, list] of byDay) list.sort((a, b) => RANK[a.impact] - RANK[b.impact] || a.ts.localeCompare(b.ts));
 
   return (
     <div>

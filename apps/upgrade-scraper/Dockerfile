@@ -18,7 +18,9 @@ ENV NO_SANDBOX=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
-COPY requirements.txt .
+# Build context is the repo root (see scripts/deploy-local.sh), so paths are
+# qualified from there.
+COPY apps/upgrade-scraper/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # NOTE: the patched Chromium binary is fetched by CloakBrowser on first launch()
@@ -26,6 +28,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # at build time — under cross-arch (amd64-on-arm64) buildx emulation a build-time
 # browser launch runs under QEMU and can hang. First sync downloads it once.
 
-COPY scraper.py sync.py run.py ./
-# Run headed inside a virtual framebuffer.
-CMD ["xvfb-run", "-a", "--server-args=-screen 0 1920x1080x24", "python", "run.py"]
+COPY apps/upgrade-scraper/scraper.py apps/upgrade-scraper/sync.py apps/upgrade-scraper/run.py ./
+# Run headed inside a virtual framebuffer. Not xvfb-run: as PID 1 it waits forever
+# for Xvfb's ready signal and never starts python (hung silently Jul to Dec 2026).
+ENV DISPLAY=:99
+CMD ["sh", "-c", "Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp & sleep 2; exec python run.py"]

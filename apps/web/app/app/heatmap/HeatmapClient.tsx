@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { RsiZoneId } from "@/features/heatmap/types";
 import type { ForexGroup } from "@tradevantage/shared";
-import { formatWibTime } from "@/lib/cn";
+import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
 import { TextTabs } from "@/components/ui/TextTabs";
 import { GROUP_LABELS, GROUPS_ORDERED, ZONE_CONFIG, ZONES_ORDERED } from "@/features/heatmap/lib/zones";
@@ -71,7 +71,7 @@ export default function HeatmapClient() {
           sub={
             <>
               14-period RSI per instrument, grouped by market.
-              {chartData.data?.updatedAt && <span className="text-white/30"> Updated {formatWibTime(chartData.data.updatedAt)} WIB</span>}
+              {chartData.data?.updatedAt && <span className="text-white/30"> Updated {formatWibDateTime(chartData.data.updatedAt)}</span>}
             </>
           }
           action={<TextTabs options={TIMEFRAMES} value={interval} onChange={setChartInterval} label="Timeframe" />}

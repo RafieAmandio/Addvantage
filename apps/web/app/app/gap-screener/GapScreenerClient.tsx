@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ForexTier } from "@tradevantage/shared";
-import { formatWibTime } from "@/lib/cn";
+import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
 import { TextTabs } from "@/components/ui/TextTabs";
 import { useGapData } from "@/features/gap-screener/hooks/useGapData";
@@ -56,7 +56,7 @@ export default function GapScreenerClient() {
         sub={
           <>
             Gaps between Friday close and Monday open, largest first.
-            {data?.updatedAt && <span className="text-white/30"> Updated {formatWibTime(data.updatedAt)} WIB</span>}
+            {data?.updatedAt && <span className="text-white/30"> Updated {formatWibDateTime(data.updatedAt)}</span>}
           </>
         }
         action={<TextTabs options={STATUSES} value={activeStatus} onChange={setActiveStatus} label="Status" />}
