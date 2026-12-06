@@ -1,2 +1,2 @@
-cloakbrowser>=0.4.0
+cloakbrowser==0.4.9  # newer versions require a license key
 psycopg2-binary>=2.9
