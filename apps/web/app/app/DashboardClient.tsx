@@ -16,6 +16,7 @@ import {
 } from "@/features/dashboard/lib/watchlist-mentions";
 import { WatchlistSection } from "@/features/dashboard/components/WatchlistSection";
 import { BulletinSection } from "@/features/bulletin/components/BulletinSection";
+import { RecapBanner } from "@/features/recap/RecapBanner";
 import { PriceStrip } from "@/features/dashboard/components/PriceStrip";
 import { ConsensusHero, type ConsensusMarket } from "@/features/dashboard/components/ConsensusHero";
 import { PlanCard } from "@/features/dashboard/components/PlanCard";
@@ -120,6 +121,8 @@ export function DashboardClient({ news, plans, bulletins, consensus, atr: atrIni
           <span><b className="font-semibold text-white">{openSetups}</b> open setups</span>
         </div>
       </div>
+
+      <RecapBanner />
 
       <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
         <PriceStrip pairs={atr.pairs} updatedAt={atr.updatedAt} />
