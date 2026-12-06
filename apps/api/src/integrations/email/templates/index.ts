@@ -14,4 +14,4 @@ export {
   earlyAccessCredentialsEmail,
   type EarlyAccessCredentialsParams,
 } from "./early-access-credentials.js";
-export { batchWaitlistJoinedEmail, batchWaitlistOpenEmail } from "./batch-waitlist.js";
+export { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, streamAcceptedEmail } from "./batch-waitlist.js";

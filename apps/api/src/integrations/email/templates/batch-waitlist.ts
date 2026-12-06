@@ -11,7 +11,7 @@ const MONO = "'SF Mono', Menlo, Consolas, 'Courier New', monospace";
 const SITE = "https://tradevantage.gg";
 const URL = `${SITE}/batch`;
 
-function frame(opts: { preheader: string; title: string; body: string; cta?: string }) {
+function frame(opts: { preheader: string; title: string; body: string; cta?: string; foot?: string }) {
   const cta = opts.cta
     ? `<tr><td style="padding:28px 0 0;"><a href="${URL}" style="display:inline-block;background:${INK};color:${PAPER};font-family:${SANS};font-weight:600;font-size:15px;text-decoration:none;padding:13px 22px;border-radius:10px;">${opts.cta} &rarr;</a></td></tr>`
     : "";
@@ -25,7 +25,7 @@ function frame(opts: { preheader: string; title: string; body: string; cta?: str
 <tr><td style="padding:16px 0 0;font-family:${SANS};font-size:16px;line-height:1.65;color:${GRAPHITE};">${opts.body}</td></tr>
 ${cta}
 <tr><td style="padding:48px 0 0;line-height:0;font-size:0;"><img src="${SITE}/email/batch-ridge.png" width="480" alt="" style="display:block;width:100%;max-width:480px;height:auto;border:0;" /></td></tr>
-<tr><td style="padding:20px 0 0;font-family:${MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTE};">TradeVantage &middot; Batch ${BATCH_CURRENT}</td></tr>
+<tr><td style="padding:20px 0 0;font-family:${MONO};font-size:11px;letter-spacing:2px;text-transform:uppercase;color:${MUTE};">TradeVantage &middot; ${opts.foot ?? `Batch ${BATCH_CURRENT}`}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -50,6 +50,22 @@ export function batchWaitlistOpenEmail() {
       title: "Applications are open.",
       body: "Earn your seat. The application takes about ten minutes, and every one is read by hand.",
       cta: "Apply now",
+    }),
+  };
+}
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Stream form: sent at results time to everyone the desk accepted. */
+export function streamAcceptedEmail(name: string) {
+  const first = esc(name.trim().split(/\s+/)[0] ?? "");
+  return {
+    subject: "You got a seat for the free weekend",
+    html: frame({
+      preheader: "We will message you on Telegram with the details.",
+      title: "You got a seat.",
+      body: `${first ? `${first}, you` : "You"}&rsquo;re in for the TradeVantage free weekend. We&rsquo;ll message you on Telegram with the details.`,
+      foot: "Free weekend",
     }),
   };
 }

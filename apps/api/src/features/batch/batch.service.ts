@@ -1,9 +1,9 @@
 import { prisma } from "@/config/database.js";
 import { logger } from "@/config/logger.js";
 import { AppError } from "@/core/errors/index.js";
-import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider } from "@/integrations/email/index.js";
+import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider, streamAcceptedEmail } from "@/integrations/email/index.js";
 import { notifyBatchApplicationWhatsApp } from "@/integrations/whatsapp/notify.js";
-import { BATCH_CURRENT, BATCH_STARTS, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_STARTS, STREAM_BATCH, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput, type StreamLeadInput, type StreamSubmitInput } from "@tradevantage/shared/schema";
 
 export const batchService = {
   // One application per email per batch. Resubmitting before review replaces it; after review it's locked.
@@ -74,5 +74,56 @@ export const batchService = {
     }
     logger.info({ sent, failed: rows.length - sent }, "batch: waitlist notified");
     return { sent, failed: rows.length - sent };
+  },
+
+  // Stream results: email everyone accepted on the stream form who has not been emailed yet.
+  // The sent mark lives in answers.notifiedAt (no migration), so pressing again only retries failures.
+  async notifyStream() {
+    const provider = getEmailProvider();
+    if (!provider) throw new AppError("Email is not configured on this server", 503);
+    const rows = await prisma.batchApplication.findMany({ where: { batch: STREAM_BATCH, status: "accepted" }, select: { id: true, email: true, name: true, answers: true } });
+    const todo = rows.filter((r) => !(r.answers as { notifiedAt?: string } | null)?.notifiedAt);
+    let sent = 0;
+    for (const r of todo) {
+      try {
+        const m = streamAcceptedEmail(r.name);
+        await provider.sendHtml({ to: { email: r.email }, subject: m.subject, html: m.html });
+        await prisma.batchApplication.update({ where: { id: r.id }, data: { answers: { ...(r.answers as object), notifiedAt: new Date().toISOString() } } });
+        sent++;
+      } catch (err) {
+        logger.error({ err: String(err), id: r.id }, "batch: stream result email failed");
+      }
+    }
+    logger.info({ sent, failed: todo.length - sent }, "batch: stream results sent");
+    return { sent, failed: todo.length - sent };
+  },
+
+  // Stream form, step 1: save name, email and Telegram right away as a "started" row.
+  // A finished application is never reset by someone re-entering the same email.
+  async streamLead(input: StreamLeadInput) {
+    const key = { batch_email: { batch: STREAM_BATCH, email: input.email } };
+    const existing = await prisma.batchApplication.findUnique({ where: key, select: { id: true, status: true } });
+    if (existing && existing.status !== "started") return { id: existing.id, done: true };
+    const row = await prisma.batchApplication.upsert({
+      where: key,
+      update: { name: input.name, contact: input.telegram },
+      create: { batch: STREAM_BATCH, email: input.email, name: input.name, contact: input.telegram, answers: {}, status: "started" },
+    });
+    return { id: row.id, done: false };
+  },
+
+  // Stream form, steps 2 and 3. The id from step 1 plus the matching email identifies the row.
+  async streamSubmit(input: StreamSubmitInput) {
+    const row = await prisma.batchApplication.findUnique({ where: { id: input.id }, select: { email: true, batch: true, status: true } });
+    if (!row || row.batch !== STREAM_BATCH || row.email !== input.email) throw new AppError("Start again from step 1.", 404);
+    if (row.status !== "started" && row.status !== "submitted") throw new AppError("This application has already been reviewed.", 409);
+    await prisma.batchApplication.update({
+      where: { id: input.id },
+      data: { answers: { ...input.answers, follow: input.follow }, status: "submitted" },
+    });
+    // ponytail: the number is the count of finished rows, so two people finishing in the same instant can share one. Cosmetic only.
+    const number = await prisma.batchApplication.count({ where: { batch: STREAM_BATCH, status: { not: "started" } } });
+    logger.info({ id: input.id, number }, "batch: stream application submitted");
+    return { number };
   },
 };
