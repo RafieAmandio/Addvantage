@@ -27,6 +27,8 @@ interface NavEntry {
   icon: string;
   /** Shown with a SOON tag; the route renders a coming-soon page. */
   soon?: boolean;
+  /** Left out of the menu; the route still works and keeps its header title. */
+  hidden?: boolean;
   /** One-line header tagline for the route. */
   tagline: string;
 }
@@ -44,7 +46,7 @@ const nav: NavEntry[] = [
   { label: "RSI Heatmap", href: "/app/heatmap", group: "tools-forex", icon: "heatmap", tagline: "Overbought and oversold across pairs and timeframes." },
   { label: "ATR Levels", href: "/app/atr", group: "tools-forex", icon: "atr", tagline: "Daily range bands per instrument." },
   { label: "Macro", href: "/app/macro", group: "tools-forex", icon: "macro", tagline: "Central banks, rate gaps, yields and risk mood for FX." },
-  { label: "Morning Scan", href: "/app/lab/scan", group: "tools-forex", icon: "scan", tagline: "Read every market after the daily close, then rank today's plan." },
+  { label: "Morning Scan", href: "/app/lab/scan", group: "tools-forex", icon: "scan", hidden: true, tagline: "Read every market after the daily close, then rank today's plan." },
   { label: "Chart Lab", href: "/app/lab", group: "tools-forex", icon: "method", soon: !isMockMode(), tagline: "Key levels, breakouts and setups drawn on the chart for every market." },
   { label: "Gap Scanner", href: "/app/gap-screener", group: "tools-forex", icon: "gap", tagline: "Weekend gaps and whether they filled." },
   { label: "Token Unlocks", href: "/app/unlocks", group: "tools-crypto", icon: "unlocks", tagline: "Supply shocks from upcoming unlocks, top 200 only." },
@@ -180,7 +182,7 @@ export function Sidebar() {
 
   const collapsed = sidebarCollapsed;
   const group = (g: string | string[]) =>
-    nav.filter((n) => (Array.isArray(g) ? g.includes(n.group) : n.group === g));
+    nav.filter((n) => !n.hidden && (Array.isArray(g) ? g.includes(n.group) : n.group === g));
 
   const inner = (rail: boolean) => (
     <div className="flex h-full flex-col">
