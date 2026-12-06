@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//TradeVantage//Free Weekend//EN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:free-weekend-2026-12-06@tradevantage.gg
+DTSTAMP:20261206T060000Z
+DTSTART:20261206T100000Z
+DTEND:20261206T120000Z
+SUMMARY:TradeVantage Free Weekend
+LOCATION:https://meet.tradevantage.gg
+URL:https://meet.tradevantage.gg
+DESCRIPTION:Join: https://meet.tradevantage.gg
+BEGIN:VALARM
+TRIGGER:-PT15M
+ACTION:DISPLAY
+DESCRIPTION:TradeVantage Free Weekend starts in 15 minutes
+END:VALARM
+END:VEVENT
+END:VCALENDAR
