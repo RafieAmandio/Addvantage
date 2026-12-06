@@ -29,7 +29,7 @@ export async function joinBatchWaitlist(input: unknown): Promise<{ ok: boolean }
   }
 }
 
-// Stream form (tradevantage.gg/apply). Step 1 is saved on its own so drop-offs are kept.
+// Stream form (tradevantage.gg/free-weekend). Step 1 is saved on its own so drop-offs are kept.
 export async function startStreamLead(input: unknown): Promise<{ ok: true; id: string; done: boolean } | { ok: false }> {
   const parsed = StreamLeadSchema.safeParse(input);
   if (!parsed.success) return { ok: false };

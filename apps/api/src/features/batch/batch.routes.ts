@@ -31,7 +31,7 @@ router.post(
   }),
 );
 
-// Stream form (tradevantage.gg/apply).
+// Stream form (tradevantage.gg/free-weekend).
 router.post(
   "/stream/lead",
   ipRateLimit({ limit: 20, windowSec: 300, action: "batch:stream-lead" }),
@@ -85,6 +85,14 @@ router.post(
   ...admin,
   asyncHandler(async (_req: Request, res: Response) => {
     sendSuccess(res, await batchService.notifyWaitlist(), "Waitlist emailed");
+  }),
+);
+
+router.post(
+  "/admin/stream/notify",
+  ...admin,
+  asyncHandler(async (_req: Request, res: Response) => {
+    sendSuccess(res, await batchService.notifyStream(), "Stream results sent");
   }),
 );
 

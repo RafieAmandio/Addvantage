@@ -1,7 +1,7 @@
 import { prisma } from "@/config/database.js";
 import { logger } from "@/config/logger.js";
 import { AppError } from "@/core/errors/index.js";
-import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider } from "@/integrations/email/index.js";
+import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider, streamAcceptedEmail } from "@/integrations/email/index.js";
 import { notifyBatchApplicationWhatsApp } from "@/integrations/whatsapp/notify.js";
 import { BATCH_CURRENT, BATCH_STARTS, STREAM_BATCH, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput, type StreamLeadInput, type StreamSubmitInput } from "@tradevantage/shared/schema";
 
@@ -74,6 +74,28 @@ export const batchService = {
     }
     logger.info({ sent, failed: rows.length - sent }, "batch: waitlist notified");
     return { sent, failed: rows.length - sent };
+  },
+
+  // Stream results: email everyone accepted on the stream form who has not been emailed yet.
+  // The sent mark lives in answers.notifiedAt (no migration), so pressing again only retries failures.
+  async notifyStream() {
+    const provider = getEmailProvider();
+    if (!provider) throw new AppError("Email is not configured on this server", 503);
+    const rows = await prisma.batchApplication.findMany({ where: { batch: STREAM_BATCH, status: "accepted" }, select: { id: true, email: true, name: true, answers: true } });
+    const todo = rows.filter((r) => !(r.answers as { notifiedAt?: string } | null)?.notifiedAt);
+    let sent = 0;
+    for (const r of todo) {
+      try {
+        const m = streamAcceptedEmail(r.name);
+        await provider.sendHtml({ to: { email: r.email }, subject: m.subject, html: m.html });
+        await prisma.batchApplication.update({ where: { id: r.id }, data: { answers: { ...(r.answers as object), notifiedAt: new Date().toISOString() } } });
+        sent++;
+      } catch (err) {
+        logger.error({ err: String(err), id: r.id }, "batch: stream result email failed");
+      }
+    }
+    logger.info({ sent, failed: todo.length - sent }, "batch: stream results sent");
+    return { sent, failed: todo.length - sent };
   },
 
   // Stream form, step 1: save name, email and Telegram right away as a "started" row.

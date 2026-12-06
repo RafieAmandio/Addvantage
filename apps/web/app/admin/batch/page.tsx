@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { API_BASE, getAccessToken } from "@/lib/api/client";
-import { BATCH_EXPERIENCE_LABELS, BATCH_STARTS, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
+import { BATCH_EXPERIENCE_LABELS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
 
 interface Row {
   id: string;
@@ -12,7 +12,7 @@ interface Row {
   name: string;
   contact: string;
   // Empty for stream rows that only finished step 1 (status "started"). Stream rows also carry follow screenshots.
-  answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string } };
+  answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string }; notifiedAt?: string };
   status: string;
   reviewNote: string | null;
   createdAt: string;
@@ -84,6 +84,42 @@ function Waitlist() {
   );
 }
 
+/** Stream results: one button that emails every accepted stream applicant not emailed yet. */
+function StreamResults({ rows, reload }: { rows: Row[]; reload: () => Promise<void> }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const stream = rows.filter((r) => r.batch === STREAM_BATCH);
+  const accepted = stream.filter((r) => r.status === "accepted");
+  const pending = accepted.filter((r) => !r.answers.notifiedAt).length;
+  async function send() {
+    if (!confirm(`Email ${pending} accepted people that they got a seat? This sends real emails.`)) return;
+    setBusy(true);
+    try {
+      const r = await apiFetch<{ sent: number; failed: number }>("/batch/admin/stream/notify", { method: "POST" });
+      setMsg(`Sent ${r.sent}${r.failed ? `, ${r.failed} failed (press again to retry them)` : ""}.`);
+      await reload();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-white/[0.08] px-4 py-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-medium text-white">Free weekend {stream.filter((r) => r.status !== "started").length} applied</p>
+        <p className="text-[13px] text-white/50">
+          {accepted.length} accepted, {pending} not emailed yet. Results go out at {STREAM_RESULT_TIME}. Only accepted people get an email.
+        </p>
+        {msg && <p className="mt-1 text-[13px] text-white/70">{msg}</p>}
+      </div>
+      <button disabled={busy || !pending} onClick={send} className={cn(btn, "border-brand text-brand")}>
+        {busy ? "Sending" : "Send results"}
+      </button>
+    </section>
+  );
+}
+
 export default function AdminBatchPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [filter, setFilter] = useState("submitted");
@@ -122,6 +158,7 @@ export default function AdminBatchPage() {
   return (
     <div className="space-y-4">
       {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
+      <StreamResults rows={rows} reload={load} />
       <Waitlist />
       <div className="flex flex-wrap gap-2">
         {["submitted", "started", "accepted", "waitlisted", "declined", "all"].map((s) => (
@@ -142,8 +179,8 @@ export default function AdminBatchPage() {
                   {r.email} · {r.contact} · {r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")} · ${r.answers.broker}` : "Only step 1"}
                 </p>
               </button>
-              <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}</span>
-              <span className="text-[12px] text-white/40">Batch {r.batch}, {applied(r.createdAt)}</span>
+              <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}{r.answers.notifiedAt ? " · emailed" : ""}</span>
+              <span className="text-[12px] text-white/40">{r.batch === STREAM_BATCH ? "Free weekend" : `Batch ${r.batch}`}, {applied(r.createdAt)}</span>
               <div className="flex gap-2">
                 <button disabled={busy === r.id} onClick={() => review(r, "accepted")} className={btn}>Accept</button>
                 <button disabled={busy === r.id} onClick={() => review(r, "waitlisted")} className={btn}>Waitlist</button>

@@ -11,6 +11,7 @@ vi.mock("@/integrations/email/index.js", () => ({
   getEmailProvider: () => mail,
   batchWaitlistJoinedEmail: () => ({ subject: "joined", html: "" }),
   batchWaitlistOpenEmail: () => ({ subject: "open", html: "" }),
+  streamAcceptedEmail: () => ({ subject: "seat", html: "" }),
 }));
 vi.mock("@/integrations/whatsapp/notify.js", () => ({ notifyBatchApplicationWhatsApp: notify }));
 
@@ -123,5 +124,20 @@ describe("stream form", () => {
     db.batchApplication.findUnique.mockResolvedValue({ email: "other@b.co", batch: "stream-2026-12-06", status: "started" });
     await expect(batchService.streamSubmit(submit)).rejects.toMatchObject({ statusCode: 404 });
     expect(db.batchApplication.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("batchService.notifyStream", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("emails accepted stream rows once, skipping ones already emailed", async () => {
+    db.batchApplication.findMany.mockResolvedValue([
+      { id: "s1", email: "a@b.co", name: "Ada", answers: { goal: "x" } },
+      { id: "s2", email: "c@d.co", name: "Cy", answers: { notifiedAt: "2026-12-06T09:00:00Z" } },
+    ]);
+    await expect(batchService.notifyStream()).resolves.toEqual({ sent: 1, failed: 0 });
+    expect(db.batchApplication.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: "accepted" }) }));
+    expect(mail.sendHtml).toHaveBeenCalledTimes(1);
+    expect(db.batchApplication.update).toHaveBeenCalledWith({ where: { id: "s1" }, data: { answers: expect.objectContaining({ goal: "x", notifiedAt: expect.any(String) }) } });
   });
 });
