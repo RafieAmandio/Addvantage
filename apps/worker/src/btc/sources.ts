@@ -146,6 +146,19 @@ export interface LiveReads {
 }
 
 /** Deribit: put/call by OI, DVOL, front (3-10d) vs back (>60d) ATM IV, 1-week 25-delta skew (put IV minus call IV, as a fraction). */
+const normCdf = (x: number) => {
+  // Abramowitz-Stegun 26.2.17, error < 7.5e-8.
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+};
+export const bsDelta = (type: "C" | "P", S: number, K: number, vol: number, T: number) => {
+  if (!(vol > 0 && T > 0)) return NaN;
+  const d1 = (Math.log(S / K) + (vol * vol * T) / 2) / (vol * Math.sqrt(T));
+  return type === "C" ? normCdf(d1) : normCdf(d1) - 1;
+};
+
 async function deribit(spot: number): Promise<LiveReads["options"]> {
   type Book = { instrument_name: string; open_interest: number; mark_iv: number; underlying_price: number };
   const book = (await getJson<{ result: Book[] }>(
@@ -180,13 +193,9 @@ async function deribit(spot: number): Promise<LiveReads["options"]> {
   if (exps.length) {
     const target = exps.reduce((a, b) => (Math.abs(b - 7) < Math.abs(a - 7) ? b : a));
     const chain = parsed.filter((p) => p.days === target && Math.abs(p.strike / spot - 1) < 0.15);
-    // Deribit rate-limits bursts: read the chain one ticker at a time.
-    const ticks: ((typeof chain)[number] & { delta: number })[] = [];
-    for (const c of chain) {
-      const t = await getJson<{ result: { greeks?: { delta: number }; mark_iv: number } }>(`https://www.deribit.com/api/v2/public/ticker?instrument_name=${c.name}`).catch(() => null);
-      if (t) ticks.push({ ...c, delta: t.result.greeks?.delta ?? NaN, iv: t.result.mark_iv });
-      await new Promise((res) => setTimeout(res, 120));
-    }
+    // Black-Scholes delta from the book's mark IV (r = 0): one call instead of one ticker per strike,
+    // which hit Deribit's 429 limit. vague: Deribit's own greeks differ slightly for inverse options.
+    const ticks = chain.map((c) => ({ ...c, delta: bsDelta(c.type, spot, c.strike, c.iv / 100, c.days / 365) }));
     const ok = ticks.filter((t) => Number.isFinite(t.delta));
     const near = (type: "C" | "P", d: number) => {
       const xs = ok.filter((t) => t.type === type);
@@ -308,8 +317,17 @@ async function sosovalue(key: string): Promise<EtfFlows> {
   // Docs show a bare array; tolerate a {code, data} envelope too.
   const rows = (Array.isArray(raw) ? raw : (raw as { data?: unknown }).data) as { date: string; total_net_inflow: number | string | null }[] | undefined;
   if (!Array.isArray(rows)) throw new Error(`SoSoValue unexpected response: ${JSON.stringify(raw).slice(0, 120)}`);
+  // Backfill try: the older v2 chart serves ~300 days. Soft: if the host refuses it, the store builds history instead.
+  const v2 = await getJson<{ code: number; data: { date: string; totalNetInflow: number | null }[] }>(
+    "https://openapi.sosovalue.com/openapi/v2/etf/historicalInflowChart",
+    { method: "POST", headers: { "x-soso-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ type: "us-btc-spot" }) },
+  ).then((r) => (r.code === 0 && Array.isArray(r.data) ? r.data : []), () => []);
+  const recent = new Set(rows.map((d) => d.date));
   return {
-    daily: rows
+    daily: [
+      ...v2.filter((d) => d.totalNetInflow != null && !recent.has(d.date)).map((d) => ({ date: d.date, total_net_inflow: d.totalNetInflow })),
+      ...rows,
+    ]
       .filter((d) => d.total_net_inflow != null)
       .map((d) => ({ date: d.date, net: Number(d.total_net_inflow) }))
       .sort((a, b) => a.date.localeCompare(b.date)),

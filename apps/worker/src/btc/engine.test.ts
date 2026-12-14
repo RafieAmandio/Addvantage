@@ -26,3 +26,10 @@ test("halving day 966 on 12 Dec 2026 reads late bear", () => {
   assert.equal(daysSinceHalving("2026-12-12"), 966);
   assert.equal(halvingPhase(966), "late bear");
 });
+
+test("Black-Scholes delta: ATM call near 0.5, put = call - 1", async () => {
+  const { bsDelta } = await import("./sources");
+  const c = bsDelta("C", 100, 100, 0.5, 7 / 365);
+  assert.ok(Math.abs(c - 0.5) < 0.02);
+  assert.ok(Math.abs(bsDelta("P", 100, 100, 0.5, 7 / 365) - (c - 1)) < 1e-12);
+});
