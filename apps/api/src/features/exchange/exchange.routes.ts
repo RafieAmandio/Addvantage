@@ -1,12 +1,13 @@
 import { timingSafeEqual } from "node:crypto";
 import { Router, type Request, type Response, type NextFunction } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { env } from "@/config/env.js";
 import { logger } from "@/config/logger.js";
 import { requireAuth } from "@/core/middleware/auth.middleware.js";
 import { ipRateLimit, userRateLimit } from "@/core/middleware/rate-limit.middleware.js";
 import { validate } from "@/core/middleware/validate.middleware.js";
-import { UnauthorizedError } from "@/core/errors/index.js";
+import { UnauthorizedError, ValidationError } from "@/core/errors/index.js";
 import { asyncHandler } from "@/core/utils/async-handler.js";
 import { sendSuccess } from "@/core/utils/response.js";
 import type { AuthRequest } from "@/core/types/request.js";
@@ -48,6 +49,20 @@ router.delete(
   asyncHandler(async (req, res) => {
     await exchangeService.disconnect(uid(req));
     sendSuccess(res, null, "BingX disconnected");
+  }),
+);
+
+// Exness has no history API: the member uploads the MT5 history report (HTML, a few MB at most).
+const report = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+router.post(
+  "/exness/import",
+  requireAuth,
+  userRateLimit({ limit: 10, windowSec: 600, action: "exchange:import" }),
+  report.single("report"),
+  asyncHandler(async (req, res) => {
+    const file = (req as Request & { file?: { buffer: Buffer } }).file;
+    if (!file) throw new ValidationError(["report: attach the MT5 history report (.html)"]);
+    sendSuccess(res, await exchangeService.importExness(uid(req), file.buffer), "Exness report imported");
   }),
 );
 

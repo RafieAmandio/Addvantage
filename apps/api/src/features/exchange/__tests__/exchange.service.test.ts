@@ -217,3 +217,37 @@ describe("risk on imported trades", () => {
     expect((await journalService.updateTrade(U, short.id, { stop: 98_500 })).riskPct).toBe(2.5);
   });
 });
+
+describe("exness report import", () => {
+  const head = `<table><tr><th colspan="13"><b>Positions</b></th></tr><tr><td>Time</td><td>Position</td><td>Symbol</td><td>Type</td><td>Volume</td><td>Price</td><td>S / L</td><td>T / P</td><td>Time</td><td>Price</td><td>Commission</td><td>Swap</td><td>Profit</td></tr>`;
+  const r = (id: string, sl: string, profit = "297.55") =>
+    `<tr><td>2026.12.01 08:15:02</td><td>${id}</td><td>XAUUSDm</td><td>buy</td><td>0.30</td><td>4210.115</td><td>${sl}</td><td>0</td><td>2026.12.01 13:40:55</td><td>4239.870</td><td>-0.70</td><td>0</td><td>${profit}</td></tr>`;
+  const file = (...rows: string[]) => Buffer.from(head + rows.join("") + "</table>");
+
+  it("imports closed positions with the report's stop and flags risk over 2%", async () => {
+    const res = await exchangeService.importExness(U, file(r("1", "4195.115"), r("2", "0")));
+    expect(res).toEqual({ added: 2, updated: 0 });
+    const [a, b] = await journalService.listTrades(U).then((ts) => ts.sort((x, y) => x.externalId!.localeCompare(y.externalId!)));
+    expect(a).toMatchObject({ source: "exness", symbol: "XAUUSD", status: "closed", entry: 4210.115, stop: 4195.115, riskPct: 4.5 });
+    expect(b).toMatchObject({ stop: null, riskPct: null });
+  });
+
+  it("re-uploading updates in place and keeps the member's notes", async () => {
+    await exchangeService.importExness(U, file(r("1", "4195.115")));
+    const [t] = await journalService.listTrades(U);
+    await journalService.updateTrade(U, t!.id, { notes: "chased it" } as never);
+    expect(await exchangeService.importExness(U, file(r("1", "4195.115", "300.00"), r("3", "0")))).toEqual({ added: 1, updated: 1 });
+    const again = (await journalService.listTrades(U)).find((x) => x.externalId === "1")!;
+    expect(again).toMatchObject({ notes: "chased it", pnl: 299.3 });
+  });
+
+  it("member adds a stop later: risk uses lots x contract size", async () => {
+    await exchangeService.importExness(U, file(r("2", "0")));
+    const [t] = await journalService.listTrades(U);
+    expect((await journalService.updateTrade(U, t!.id, { stop: 4200.115 } as never)).riskPct).toBe(3);
+  });
+
+  it("explains a wrong file", async () => {
+    await expect(exchangeService.importExness(U, Buffer.from("not a report"))).rejects.toThrow(/MT5 HTML report/);
+  });
+});

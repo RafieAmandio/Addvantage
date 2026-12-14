@@ -4,6 +4,8 @@ import { BingxError, PATHS, createBingxClient, type BingxClient } from "./bingx.
 import { DAY, MAX_LOOKBACK, checkPermissions, fetchClosedTrades } from "./bingx.import.js";
 import { decrypt, encrypt } from "./exchange.crypto.js";
 import { exchangeRepository as repo } from "./exchange.repository.js";
+import { ReportError, decodeReport, exnessRiskPct, parseReport } from "./exness.import.js";
+import { journalRepository } from "../journal/journal.repository.js";
 
 const EX = "bingx";
 const aad = (userId: string, part: "key" | "secret") => `${userId}:${EX}:${part}`;
@@ -99,6 +101,27 @@ export const exchangeService = {
     } finally {
       syncing.delete(userId);
     }
+  },
+
+  /** Exness: closed positions from an uploaded MT5 history report. Re-uploading the same or a longer report is safe. */
+  importExness: async (userId: string, file: Buffer) => {
+    let trades;
+    try {
+      trades = parseReport(decodeReport(file));
+    } catch (e) {
+      throw new AppError(e instanceof ReportError ? e.message : "Could not read this report.", 400);
+    }
+    if (!trades.length) throw new AppError("The report has no closed positions. Pick a longer period in MT5 before you export.", 400);
+    const s = await journalRepository.getSettings(userId);
+    const equity = s ? Number(s.equity) : 10000;
+    const known = await repo.knownIds(userId, "exness", trades.map((t) => t.externalId));
+    for (const { stop, rawSymbol, ...t } of trades) {
+      const riskPct = stop === null ? null : exnessRiskPct(rawSymbol, t.size, t.entry, stop, equity);
+      await repo.upsertTrade(userId, "exness", { ...t, setup: "other", timeframe: "other", status: "closed", stop, riskPct });
+    }
+    const added = trades.filter((t) => !known.has(t.externalId)).length;
+    logger.info({ userId, exchange: "exness", seen: trades.length, added }, "exness report imported");
+    return { added, updated: trades.length - added };
   },
 
   /** Worker entry: every connection not synced in the last 6 hours, one at a time. */

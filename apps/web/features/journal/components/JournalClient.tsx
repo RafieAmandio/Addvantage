@@ -7,6 +7,7 @@ import { isMockMode } from "@/lib/config/public";
 import { DEFAULT_SETTINGS, deleteTrade, getSettings, listTrades, resetDemoJournal, saveSettings } from "../queries";
 import { tradeR, type NewsEvent, type Trade, type TraderSettings } from "../lib/journal";
 import { BingxConnect } from "./BingxConnect";
+import { ExnessImport } from "./ExnessImport";
 import { TradeForm } from "./TradeForm";
 import { ActiveRow, ClosedRow } from "./TradeRows";
 import { eyebrow, fmtR, input, money, primary, rCls, small } from "./ui";
@@ -141,8 +142,17 @@ export function JournalClient({ events }: { events: NewsEvent[] }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
-          <Panel title="Import from BingX" sub="Your closed USDT-M futures and spot trades, with a read-only key">
-            <BingxConnect startOpen={false} onSynced={() => void reload()} />
+          <Panel title="Import your trades" sub="Closed trades from your broker, checked against the 2% rule">
+            <div className="space-y-5">
+              <div className="space-y-2">
+                <p className="text-[13px] font-semibold text-white/80">BingX <span className="font-normal text-white/40">USDT-M futures and spot, read-only key, syncs every 6 hours</span></p>
+                <BingxConnect startOpen={false} onSynced={() => void reload()} />
+              </div>
+              <div className="space-y-2 border-t border-white/[0.07] pt-5">
+                <p className="text-[13px] font-semibold text-white/80">Exness <span className="font-normal text-white/40">MT5 history report upload</span></p>
+                <ExnessImport startOpen={false} onImported={() => void reload()} />
+              </div>
+            </div>
           </Panel>
           <Panel title="Open and planned" sub="Each open trade is read against the hourly candles since you entered">
             {trades === null ? (

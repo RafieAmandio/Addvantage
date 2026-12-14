@@ -2,8 +2,8 @@
 
 import { API_BASE, apiDelete, apiGet, apiPost, apiPut, getAccessToken } from "@/lib/api/client";
 import { isMockMode } from "@/lib/config/public";
-import { importedRisk, isImported, type Trade, type TraderSettings } from "./lib/journal";
-import { bingxDemoTrades, seedDemoTrades } from "./demo";
+import { isImported, riskFor, type Trade, type TraderSettings } from "./lib/journal";
+import { bingxDemoTrades, exnessDemoTrades, seedDemoTrades } from "./demo";
 
 /** One market picked in the morning scan, with the trader's answers to the prep questions. */
 export interface PlanPick {
@@ -86,7 +86,7 @@ function editImported(prev: Trade, input: Partial<TradeInput>): Trade {
   for (const k of MEMBER_FIELDS) if (input[k] !== undefined) Object.assign(t, { [k]: input[k] });
   if (t.stop !== null && t.stop !== prev.stop) {
     if (t.side === "buy" ? t.stop >= t.entry : t.stop <= t.entry) throw new Error(`A ${t.side} needs the stop ${t.side === "buy" ? "under" : "over"} the entry.`);
-    t.riskPct = importedRisk(t.size, t.entry, t.stop, read(K.settings, DEFAULT_SETTINGS).equity);
+    t.riskPct = riskFor(t, t.stop, read(K.settings, DEFAULT_SETTINGS).equity);
   }
   return t;
 }
@@ -219,3 +219,28 @@ export async function syncBingx(): Promise<SyncResult> {
   return call<SyncResult>("POST", "/exchanges/bingx/sync");
 }
 
+
+export interface ImportResult {
+  added: number;
+  updated: number;
+}
+
+/** Exness: upload the MT5 history report. Re-uploading a longer report adds the new trades and keeps your notes. */
+export async function importExness(file: File): Promise<ImportResult> {
+  if (isMockMode()) {
+    await pause(900);
+    if (!/\.html?$/i.test(file.name)) throw new Error("This file is not an MT5 HTML report. In MT5 open History, right click, Report, HTML.");
+    const all = await demoTrades();
+    const have = new Set(all.filter((t) => t.source === "exness").map((t) => t.externalId));
+    const fresh = exnessDemoTrades(read(K.settings, DEFAULT_SETTINGS).equity).filter((t) => !have.has(t.externalId));
+    write(K.trades, [...all, ...fresh]);
+    return { added: fresh.length, updated: have.size };
+  }
+  const form = new FormData();
+  form.append("report", file);
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/exchanges/exness/import`, { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+  const json = (await res.json().catch(() => null)) as { data?: ImportResult; message?: string } | null;
+  if (!res.ok) throw new Error(res.status === 413 ? "The report is over 10 MB. Export a shorter period." : res.status === 500 || !json?.message ? "Something went wrong. Try again." : json.message);
+  return json!.data!;
+}

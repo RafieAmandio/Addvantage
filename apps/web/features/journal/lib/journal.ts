@@ -1,3 +1,4 @@
+import { exnessRiskPct } from "@tradevantage/shared/exness";
 /**
  * Trade journal: pure maths over trades and candles. No React, no fetching.
  * Prices pass through untouched; only R and percentages get formatted.
@@ -49,7 +50,7 @@ export interface Trade {
   createdAt: string;
   updatedAt: string;
   /** "bingx" for imported trades. Exchange-owned fields on those are read-only. */
-  source?: "manual" | "bingx";
+  source?: "manual" | "bingx" | "exness";
   externalId?: string | null;
   /** Net realised PnL in the quote asset, from the exchange. */
   pnl?: number | null;
@@ -70,6 +71,12 @@ export function importedRisk(size: number | null, entry: number, stop: number, e
   if (!size || !(equity > 0)) return null;
   return Number((((size * Math.abs(entry - stop)) / equity) * 100).toFixed(4));
 }
+
+/** Risk of an imported trade for a given stop: Exness sizes are lots, BingX sizes are coins. */
+export const riskFor = (t: Pick<Trade, "source" | "symbol" | "size" | "entry">, stop: number, equity: number) =>
+  t.source === "exness" ? exnessRiskPct(t.symbol, t.size ?? 0, t.entry, stop, equity) : importedRisk(t.size, t.entry, stop, equity);
+
+export const SOURCE_LABEL: Record<string, string> = { bingx: "BingX", exness: "Exness" };
 
 export interface TraderSettings {
   equity: number;

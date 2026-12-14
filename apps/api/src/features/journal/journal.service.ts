@@ -1,6 +1,7 @@
 import type { Prisma } from "@tradevantage/db";
 import { NotFoundError, ValidationError } from "@/core/errors/index.js";
 import { journalRepository as repo } from "./journal.repository.js";
+import { exnessRiskPct } from "../exchange/exness.import.js";
 
 type Row = NonNullable<Awaited<ReturnType<typeof repo.findTrade>>>;
 const num = (d: Prisma.Decimal | null) => (d === null ? null : Number(d.toString()));
@@ -63,7 +64,9 @@ async function updateImported(r: Row, userId: string, body: TradeBody) {
     const stop = data.stop;
     if (r.side === "buy" ? stop >= entry : stop <= entry) throw new ValidationError([`body.stop: a ${r.side} needs the stop ${r.side === "buy" ? "under" : "over"} the entry ${entry}`]);
     const s = await repo.getSettings(userId);
-    data.riskPct = importedRisk(num(r.size), entry, stop, s ? num(s.equity) : 10000);
+    const equity = s ? num(s.equity) : 10000;
+    // Exness sizes are lots, BingX sizes are coins.
+    data.riskPct = r.source === "exness" ? exnessRiskPct(r.symbol, num(r.size) ?? 0, entry, stop, equity) : importedRisk(num(r.size), entry, stop, equity);
   }
   return toTrade(await repo.updateTrade(r.id, data as Prisma.JournalTradeUpdateInput));
 }

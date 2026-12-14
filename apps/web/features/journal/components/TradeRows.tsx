@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { fmtPrice } from "@/features/dashboard/components/PriceStrip";
 import { editImportedTrade, saveTrade } from "../queries";
-import { MAX_RISK, MISTAKES, SETUPS, SETUP_LABEL, importedRisk, isImported, manageTrade, overRisk, plannedR, tradeR, type Setup, type Trade } from "../lib/journal";
+import { MAX_RISK, MISTAKES, SETUPS, SETUP_LABEL, SOURCE_LABEL, isImported, riskFor, manageTrade, overRisk, plannedR, tradeR, type Setup, type Trade } from "../lib/journal";
 import { chip, fmtR, input, label, motion, primary, rCls, secondary, small, useBars, wibShort } from "./ui";
 
 const toLocal = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -17,7 +17,7 @@ function Head({ t }: { t: Trade }) {
       <span className={cn("text-[13px] font-semibold capitalize", t.side === "buy" ? "text-up" : "text-down")}>{t.side}</span>
       <span className="text-[13px] text-white/55">{SETUP_LABEL[t.setup]}</span>
       <span className="text-[12px] text-white/30">{t.timeframe === "other" ? "" : t.timeframe}</span>
-      {isImported(t) && <span className="rounded-full border border-white/[0.12] px-2 py-px text-[11px] font-medium text-white/55">BingX</span>}
+      {isImported(t) && <span className="rounded-full border border-white/[0.12] px-2 py-px text-[11px] font-medium text-white/55">{SOURCE_LABEL[t.source!] ?? t.source}</span>}
     </div>
   );
 }
@@ -214,7 +214,7 @@ const qty = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 6 
 const quote = (sym: string) => sym.split("/")[1] ?? "";
 const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** The member's half of an imported trade: the stop first, then how it went. The exchange fields stay as BingX sent them. */
+/** The member's half of an imported trade: the stop first, then how it went. The exchange fields stay as the broker sent them. */
 function ImportedEdit({ t, equity, onDone, onCancel }: { t: Trade; equity: number; onDone: (t: Trade) => void; onCancel: () => void }) {
   const [stop, setStop] = useState(t.stop === null ? "" : String(t.stop));
   const [setup, setSetup] = useState<Setup>(t.setup);
@@ -226,7 +226,7 @@ function ImportedEdit({ t, equity, onDone, onCancel }: { t: Trade; equity: numbe
   const s = stop.trim() === "" ? null : Number(stop);
   const valid = s !== null && Number.isFinite(s) && s > 0;
   const wrongSide = valid && (t.side === "buy" ? s >= t.entry : s <= t.entry);
-  const risk = valid && !wrongSide ? importedRisk(t.size, t.entry, s, equity) : null;
+  const risk = valid && !wrongSide ? riskFor(t, s, equity) : null;
   const r = valid && !wrongSide ? tradeR({ ...t, stop: s }) : null;
 
   async function save() {
