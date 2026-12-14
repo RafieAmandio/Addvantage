@@ -179,20 +179,13 @@ export function PostureCard({ s }: { s: BtcSnapshot }) {
   const activeWarnings = Object.entries(s.warnings).filter(([, w]) => w.active);
   return (
     <Panel title="Today's read" sub={`Daily data to ${day(s.dataDay)}. Built ${new Date(s.builtAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })} WIB.`}>
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-        <div className="font-num text-[44px] font-semibold leading-[48px]" style={{ color: POSTURE_TONE[p.word] }}>{p.word}</div>
-        <div className="pb-1 text-[13px] text-white/55">
-          Since {day(p.since)} · {p.days} day{p.days === 1 ? "" : "s"} · stage <span className="text-white">{s.stage}</span>
-        </div>
-      </div>
-      <div className="mt-4 grid grid-cols-6 gap-1">
+      <div className="grid grid-cols-6 gap-1">
         {p.order.map((w) => (
           <div key={w} className={cn("rounded-md py-1.5 text-center text-[12px] font-semibold transition-colors", w === p.word ? "btc-glow text-black" : "bg-white/[0.05] text-white/45 hover:bg-white/[0.09] hover:text-white/70")} style={w === p.word ? { background: POSTURE_TONE[w] } : undefined}>
             {w}
           </div>
         ))}
       </div>
-      <p className="mt-4 text-[14px] leading-6 text-white/80">{p.summary || "Every condition for this plan word holds."}</p>
       {p.word === "Wait" && activeWarnings.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-white/55">
           Waiting on:
