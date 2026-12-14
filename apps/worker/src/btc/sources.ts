@@ -297,14 +297,23 @@ export interface EtfFlows {
   daily: { date: string; net: number; holdingsBtc?: number }[];
 }
 
-/** SoSoValue US BTC spot ETF daily history. Needs SOSOVALUE_API_KEY; without it ETF rules read Unavailable. */
+/**
+ * SoSoValue US BTC spot ETF daily totals. Needs SOSOVALUE_API_KEY; without it ETF rules read Unavailable.
+ * The API serves about a month, so build.ts merges each pull into the stored history.
+ */
 async function sosovalue(key: string): Promise<EtfFlows> {
-  const r = await getJson<{ code: number; data: { date: string; totalNetInflow: number; totalNetAssets?: number }[] }>(
-    "https://api.sosovalue.xyz/openapi/v2/etf/historicalInflowChart",
-    { method: "POST", headers: { "x-soso-api-key": key, "Content-Type": "application/json" }, body: JSON.stringify({ type: "us-btc-spot" }) },
-  );
-  if (r.code !== 0) throw new Error(`SoSoValue code ${r.code}`);
-  return { daily: r.data.map((d) => ({ date: d.date, net: Number(d.totalNetInflow) })).sort((a, b) => a.date.localeCompare(b.date)) };
+  const raw = await getJson<unknown>("https://openapi.sosovalue.com/openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=300", {
+    headers: { "x-soso-api-key": key },
+  });
+  // Docs show a bare array; tolerate a {code, data} envelope too.
+  const rows = (Array.isArray(raw) ? raw : (raw as { data?: unknown }).data) as { date: string; total_net_inflow: number | string | null }[] | undefined;
+  if (!Array.isArray(rows)) throw new Error(`SoSoValue unexpected response: ${JSON.stringify(raw).slice(0, 120)}`);
+  return {
+    daily: rows
+      .filter((d) => d.total_net_inflow != null)
+      .map((d) => ({ date: d.date, net: Number(d.total_net_inflow) }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  };
 }
 
 export interface Fetched {

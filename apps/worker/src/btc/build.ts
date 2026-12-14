@@ -12,6 +12,8 @@ export interface Store {
   skew: Obs[];
   oi: Obs[];
   lines: { date: string; timing: number | null }[];
+  /** ETF daily net inflow, USD. SoSoValue only serves about a month, so history lives here. */
+  etf: Obs[];
 }
 
 const mergeObs = (old: Obs[], add: Obs[], keep = 800) => {
@@ -43,7 +45,9 @@ export function buildSnapshot(f: Fetched, prevStore?: Partial<Store>) {
     skew: mergeObs(prevStore?.skew ?? [], f.live.options?.skew25d1w != null ? [{ date: dataDay, v: f.live.options.skew25d1w }] : []),
     oi: mergeObs(prevStore?.oi ?? [], f.live.oiDaily ?? []),
     lines: prevStore?.lines ?? [],
+    etf: mergeObs(prevStore?.etf ?? [], (f.etf?.daily ?? []).map((d) => ({ date: d.date, v: d.net })), 2000),
   };
+  fx.etf = store.etf.length ? { daily: store.etf.map((x) => ({ date: x.date, net: x.v })) } : null;
   const c = buildCtx(fx, { funding: store.funding, skew: store.skew, oi: store.oi });
   const t = last;
 
@@ -63,7 +67,7 @@ export function buildSnapshot(f: Fetched, prevStore?: Partial<Store>) {
     { name: "Exchange balances (CoinMetrics)", lastDay: lastOf("exch_supply"), required: false },
     { name: "Options (Deribit)", lastDay: f.live.options ? dataDay : null, required: false },
     { name: "Funding (Binance, OKX, Bybit)", lastDay: store.funding.at(-1)?.date ?? null, required: false },
-    { name: "ETF flows (SoSoValue)", lastDay: f.etf?.daily.at(-1)?.date ?? null, required: true },
+    { name: "ETF flows (SoSoValue)", lastDay: fx.etf?.daily.at(-1)?.date ?? null, required: true },
   ].map((x) => ({ ...x, late: x.lastDay ? ageH(x.lastDay) > 28 + (x.name.startsWith("ETF") ? 72 : 0) : true }));
   const sourcesCurrent = sources.filter((x) => x.required).every((x) => !x.late);
 
