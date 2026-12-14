@@ -2,7 +2,6 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { BRAND, MUTE, WHITE, IsoScene, type Box, type Coin, type Tone } from "@/components/ui/Iso";
 import type { BtcSnapshot } from "../types";
-import { day } from "./BtcPanels";
 
 type Art = { boxes?: Box[]; coins?: Coin[] };
 
@@ -62,52 +61,39 @@ const ART: Record<string, (a: Tone, b: Tone) => Art> = {
 const line = (s: BtcSnapshot, k: string) => s.scorecard.lines.find((l) => l.key === k)?.word ?? "n/a";
 
 export const VIEWS = [
-  { key: "state", label: "State", desc: "Plan word, risk score and what would change it.", read: (s: BtcSnapshot) => s.posture.word },
-  { key: "cycle", label: "Cycle", desc: "Where this cycle sits against past bottoms and tops.", read: (s: BtcSnapshot) => s.stage },
-  { key: "action", label: "Action", desc: "Buy zones, routes and the levels to watch.", read: (s: BtcSnapshot) => `Zone ${s.posture.zones.find((z) => z.current)?.name ?? "none"}` },
-  { key: "evidence", label: "Evidence", desc: "26 inputs scored, plus the heat gauge.", read: (s: BtcSnapshot) => `${s.evidence.total} · ${s.evidence.label}` },
-  { key: "money", label: "Money", desc: "ETF, long-term holder and stablecoin flows.", read: (s: BtcSnapshot) => line(s, "money") },
-  { key: "macro", label: "Macro", desc: "Liquidity, the dollar, rates and risk appetite.", read: (s: BtcSnapshot) => line(s, "macro") },
+  { key: "state", label: "State", read: (s: BtcSnapshot) => s.posture.word },
+  { key: "cycle", label: "Cycle", read: (s: BtcSnapshot) => s.stage },
+  { key: "action", label: "Action", read: (s: BtcSnapshot) => `Zone ${s.posture.zones.find((z) => z.current)?.name ?? "none"}` },
+  { key: "evidence", label: "Evidence", read: (s: BtcSnapshot) => `${s.evidence.total} · ${s.evidence.label}` },
+  { key: "money", label: "Money", read: (s: BtcSnapshot) => line(s, "money") },
+  { key: "macro", label: "Macro", read: (s: BtcSnapshot) => line(s, "macro") },
 ] as const;
 
-function art(key: string, on: boolean) {
-  return ART[key]!(on ? WHITE : BRAND, on ? BRAND : MUTE);
-}
-
-/** Plain tabs, then one hero for the active tab. */
-export function ViewHero({ s, view }: { s: BtcSnapshot; view: string }) {
-  const cur = VIEWS.find((v) => v.key === view) ?? VIEWS[0];
+/** Vertical rail beside the content; a sideways strip on mobile. */
+export function ViewRail({ s, view }: { s: BtcSnapshot; view: string }) {
   return (
-    <div className="space-y-4">
-      <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-white/[0.08] px-4 sm:-mx-6 sm:px-6">
-        {VIEWS.map((v) => {
-          const on = v.key === cur.key;
-          return (
-            <Link
-              key={v.key}
-              href={`/app/btc?view=${v.key}`}
-              aria-current={on ? "page" : undefined}
-              className={cn("relative px-3 py-2.5 text-[13px] font-semibold transition-colors", on ? "text-white" : "text-white/45 hover:text-white")}
-            >
-              {v.label}
-              <span className={cn("absolute inset-x-2 -bottom-px h-0.5 rounded-full", on ? "bg-brand" : "bg-transparent")} />
-            </Link>
-          );
-        })}
-      </nav>
-      <section key={cur.key} className="btc-stagger flex items-center gap-6 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-r from-brand/[0.08] to-transparent p-5 sm:p-6">
-        <IsoScene {...art(cur.key, false)} u={22} className="btc-bob hidden h-[150px] w-[200px] shrink-0 sm:block" />
-        <div className="min-w-0">
-          <p className="text-[12px] font-medium uppercase tracking-wider text-white/45">{cur.label}</p>
-          <p className="mt-1 text-[32px] font-semibold leading-tight text-brand">{cur.read(s)}</p>
-          {cur.key === "state" && (
-            <p className="mt-1 text-[13px] text-white/55">
-              Since {day(s.posture.since)} · {s.posture.days} day{s.posture.days === 1 ? "" : "s"} · stage <span className="text-white">{s.stage}</span>
-            </p>
-          )}
-          <p className="mt-2 max-w-xl text-[14px] leading-6 text-white/60">{cur.key === "state" ? s.posture.summary || "Every condition for this plan word holds." : cur.desc}</p>
-        </div>
-      </section>
-    </div>
+    <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:sticky lg:top-[84px] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+      {VIEWS.map((v) => {
+        const on = v.key === view;
+        const art = ART[v.key]!(on ? WHITE : BRAND, on ? BRAND : MUTE);
+        return (
+          <Link
+            key={v.key}
+            href={`/app/btc?view=${v.key}`}
+            aria-current={on ? "page" : undefined}
+            className={cn(
+              "group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors",
+              on ? "bg-brand/[0.1] text-white" : "text-white/55 hover:bg-white/[0.04] hover:text-white",
+            )}
+          >
+            <IsoScene {...art} u={6} className={cn("h-9 w-11", on ? "btc-bob" : "btc-hover-bob")} />
+            <span className="min-w-0 leading-tight">
+              <span className="block text-[13px] font-semibold">{v.label}</span>
+              <span className={cn("block truncate text-[11px]", on ? "text-brand" : "text-white/40")}>{v.read(s)}</span>
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

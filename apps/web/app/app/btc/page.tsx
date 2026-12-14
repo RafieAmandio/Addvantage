@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getBtcCycle } from "@/features/btc/queries";
-import { ViewHero } from "@/features/btc/components/ViewCards";
+import { ViewRail } from "@/features/btc/components/ViewCards";
 import {
   ChecksCard, ClocksCard, CostMap, DeepCard, EvidenceCard, LevelsChart, LongRunCard, MacroCard, MoneyCard, PlanCard, PositionCard,
   PostureCard, ProximityCard, RangeCard, RiskCard, RiskHistoryCard, RoutesCard, Scorecard, SourcesCard, ThermometerCard, TimingCard, TopCard,
@@ -17,23 +17,24 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
   if (!s) return <p className="px-6 text-[14px] text-white/40">The Bitcoin cycle read has not synced yet.</p>;
 
   return (
-    <div className="space-y-4 px-4 pb-10 sm:px-6">
+    <div className="gap-6 px-4 pb-10 sm:px-6 lg:flex lg:items-start">
+      <div className="mb-4 lg:mb-0 lg:w-52 lg:shrink-0 lg:self-stretch"><ViewRail s={s} view={view} /></div>
+      <div className="min-w-0 flex-1 space-y-4">
       <div className="flex justify-end">
         <span className="rounded-full border border-white/[0.12] px-3 py-1 text-[12px] font-medium text-white/55">
           BTC {usd(s.price.spot ?? s.price.close, 2)} · close {usd(s.price.close, 2)} on {s.dataDay}
         </span>
       </div>
-      <ViewHero s={s} view={view} />
 
       {/* key=view replays the entrance animation when the tab changes */}
       <div key={view} className="btc-stagger grid gap-4 lg:grid-cols-12">
         {view === "state" && (
           <>
-            <Col span={7} stack><PostureCard s={s} /><WarningsCard s={s} /></Col>
+            <Col span={7}><PostureCard s={s} /></Col>
             <Col span={5}><RiskCard s={s} /></Col>
             <Col span={12}><CostMap s={s} /></Col>
             <Col span={5}><Scorecard s={s} /></Col>
-            <Col span={7}><ChecksCard s={s} /></Col>
+            <Col span={7} stack><ChecksCard s={s} /><WarningsCard s={s} /></Col>
             <Col span={6}><RangeCard s={s} /></Col>
             <Col span={6}><ClocksCard s={s} /></Col>
           </>
@@ -71,6 +72,7 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
         {view === "macro" && <Col span={12}><MacroCard s={s} /></Col>}
 
         <Col span={12}><SourcesCard s={s} /></Col>
+      </div>
       </div>
     </div>
   );
