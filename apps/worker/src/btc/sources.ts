@@ -100,14 +100,15 @@ async function coinMetrics(): Promise<{ price: Map<string, number>; exch: Map<st
   return { price, exch };
 }
 
-/** FRED keyless CSV. */
+/** FRED: JSON API when FRED_API_KEY is set (the CSV host hangs from the prod VPS), else keyless CSV. */
 export async function fred(id: string): Promise<{ date: string; v: number }[]> {
-  const csv = await getText(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`);
-  return csv
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((l) => l.split(","))
+  const key = process.env.FRED_API_KEY;
+  const rows = key
+    ? (await getJson<{ observations: { date: string; value: string }[] }>(
+        `https://api.stlouisfed.org/fred/series/observations?series_id=${id}&file_type=json&api_key=${key}`,
+      )).observations.map((o) => [o.date, o.value])
+    : (await getText(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}`)).trim().split("\n").slice(1).map((l) => l.split(","));
+  return rows
     .filter(([, v]) => v && v !== "." && Number.isFinite(Number(v)))
     .map(([date, v]) => ({ date: date!, v: Number(v) }));
 }
