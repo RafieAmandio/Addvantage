@@ -13,6 +13,7 @@ import { syncPolymarketSnapshots, rotatePolymarketSlugs } from "../polymarket/sy
 import { syncGaps } from "../gap-screener/sync-gaps";
 import { syncTokenUnlocks } from "../token-unlocks/sync-unlocks";
 import { syncMacro } from "../macro/sync-macro";
+import { syncBtcCycle } from "../btc/sync-btc";
 import { syncBars } from "../bars/sync-bars";
 
 // ---------------------------------------------------------------------------
@@ -66,6 +67,8 @@ const SCHEDULE = {
   unlocks: { minute: 20, divisorHour: 12 },
   /** Macro snapshot (BIS, FRED, Polymarket, Yahoo; keyless) — every 6 hours at :40 */
   macro: { minute: 40, divisorHour: 6 },
+  /** Bitcoin cycle desk (Bitview, Binance, CoinMetrics, FRED, Deribit; keyless) — every 6 hours at :45 */
+  btcCycle: { minute: 45, divisorHour: 6 },
   /** Hourly candles — every hour at :25 (BARS_PROVIDER, Yahoo by default) */
   bars1h: { minute: 25, divisorHour: 1 },
   /** Daily candles — every 4 hours at :35 (BARS_PROVIDER, Yahoo by default) */
@@ -86,6 +89,7 @@ const lastFiredAt: Record<JobName, number> = {
   polymarketRotate: -1,
   unlocks: -1,
   macro: -1,
+  btcCycle: -1,
   bars1h: -1,
   bars1d: -1,
 };
@@ -198,6 +202,11 @@ export function startScheduler(): void {
     logger.error({ err: String(err) }, "macro-sync: boot sync failed");
   });
 
+  syncBtcCycle().catch((err) => {
+    Sentry.captureException(err, { tags: { scope: "btc-cycle.boot" } });
+    logger.error({ err: String(err) }, "btc-cycle: boot sync failed");
+  });
+
   // ---- recurring poll (every 30 s) ----
   pollTimer = setInterval(() => {
     try {
@@ -220,6 +229,7 @@ export function startScheduler(): void {
       polymarketRotate: "06:00 daily",
       unlocks: "m20 every 12h",
       macro: "m40 every 6h",
+      btcCycle: "m45 every 6h",
       bars: `${config.BARS_PROVIDER}: 1h m25 hourly, 1d m35 every 4h`,
     },
     "scheduler: started (setInterval 30s poll)",
@@ -298,6 +308,16 @@ function pollJobs(): void {
     syncMacro().catch((err) => {
       Sentry.captureException(err, { tags: { scope: "macro-sync.cron" } });
       logger.error({ err: String(err) }, "macro-sync: scheduled sync failed");
+    });
+  }
+
+  // -- Bitcoin cycle desk (every 6h at :45) --
+  if (shouldFire("btcCycle", now)) {
+    markFired("btcCycle", now);
+    logger.info("scheduler: firing btc-cycle sync");
+    syncBtcCycle().catch((err) => {
+      Sentry.captureException(err, { tags: { scope: "btc-cycle.cron" } });
+      logger.error({ err: String(err) }, "btc-cycle: scheduled sync failed");
     });
   }
 

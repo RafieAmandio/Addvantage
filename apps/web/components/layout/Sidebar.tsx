@@ -49,6 +49,7 @@ const nav: NavEntry[] = [
   { label: "Morning Scan", href: "/app/lab/scan", group: "tools-forex", icon: "scan", hidden: true, tagline: "Read every market after the daily close, then rank today's plan." },
   { label: "Chart Lab", href: "/app/lab", group: "tools-forex", icon: "method", soon: !isMockMode(), tagline: "Key levels, breakouts and setups drawn on the chart for every market." },
   { label: "Gap Scanner", href: "/app/gap-screener", group: "tools-forex", icon: "gap", tagline: "Weekend gaps and whether they filled." },
+  { label: "BTC Cycle", href: "/app/btc", group: "tools-crypto", icon: "btc", tagline: "Bitcoin's cycle read: the plan word, risk score, recovery checks and buyer costs." },
   { label: "Token Unlocks", href: "/app/unlocks", group: "tools-crypto", icon: "unlocks", tagline: "Supply shocks from upcoming unlocks, top 200 only." },
   { label: "Upgrade Radar", href: "/app/upgrades", group: "tools-crypto", icon: "radar", tagline: "Network upgrades and launches that move price." },
   { label: "Intel Map", href: "/app/intel", group: "tools", icon: "intel", tagline: "Where the news is coming from." },
@@ -97,6 +98,7 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
     case "atr": return <svg {...props}><path d="M2 4h12M2 8h8M2 12h10" strokeWidth="2" strokeLinecap="round" /></svg>;
     case "gap": return <svg {...props}><path d="M2 5h12M2 11h12" /><path d="M8 5V2M8 14v-3" strokeWidth="2" /><path d="M5 8h6" strokeDasharray="2 2" /></svg>;
     case "unlocks": return <svg {...props}><rect x="3" y="7" width="10" height="7" rx="1" /><path d="M6 7V5a2 2 0 013.4-1.4" /><path d="M8 10v1.5" /></svg>;
+    case "btc": return <svg {...props}><circle cx="8" cy="8" r="6" /><path d="M6.5 4.5v7M6 5h3a1.5 1.5 0 010 3H6.5M6.5 8H9.5a1.5 1.5 0 010 3H6" /></svg>;
     case "radar": return <svg {...props}><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2.5" /><path d="M8 8l4-2.5" /></svg>;
     case "intel": return <svg {...props}><circle cx="8" cy="8" r="2" /><circle cx="4" cy="4" r="1.5" /><circle cx="12" cy="4" r="1.5" /><circle cx="4" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><path d="M6 6.5L5 5M10 6.5l1-1.5M6 9.5L5 11M10 9.5l1 1.5" /></svg>;
     case "watchlist": return <svg {...props}><path d="M8 2l1.8 3.6L14 6.2l-3 2.9.7 4.1L8 11.4l-3.7 1.8.7-4.1-3-2.9 4.2-.6L8 2z" /></svg>;
