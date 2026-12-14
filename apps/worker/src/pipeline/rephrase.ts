@@ -1,4 +1,5 @@
 import { ai } from "../lib/ai";
+import { CodexUsageLimitError } from "../lib/codex";
 import { logger } from "../lib/logger";
 import { retry } from "../lib/retry";
 import {
@@ -90,6 +91,7 @@ Return the rewritten item as a single raw JSON object (no markdown, no code fenc
       label: "llm.rephrase",
       attempts: 3,
       shouldRetry: (err) => {
+        if (err instanceof CodexUsageLimitError) return false;
         const status = (err as { status?: number } | null)?.status;
         if (typeof status === "number") return status >= 500 || status === 429;
         return true;

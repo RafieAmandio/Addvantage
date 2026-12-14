@@ -3,6 +3,7 @@ import { contentHash } from "../lib/hash";
 import { logger } from "../lib/logger";
 import { rephrase } from "./rephrase";
 import type { Candidate } from "../adapters/base";
+import { CodexUsageLimitError } from "../lib/codex";
 
 interface PersistResult {
   inserted: number;
@@ -66,6 +67,11 @@ export async function persistCandidates(
       rephraseResult = await rephrase(sourceCode, c.rawText, c.meta);
       result.rephrased++;
     } catch (err) {
+      if (err instanceof CodexUsageLimitError) {
+        // Plan limit: leave the rest of the batch for a later tick instead of failing every item.
+        logger.warn({ until: new Date(err.until).toISOString() }, "rephrase: usage limit, stopping batch");
+        break;
+      }
       logger.error({ err: String(err), externalId: c.externalId }, "rephrase failed");
       result.errors++;
       continue;

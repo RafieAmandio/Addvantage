@@ -111,6 +111,15 @@ html, body {
   50% { transform: scaleY(1.1); opacity: 1; }
 }
 
+/* Isometric loader: blocks pull apart along their axis and snap back */
+@keyframes isoexplode {
+  0%, 18% { transform: translate(0, 0); }
+  45%, 62% { transform: translate(var(--dx), var(--dy)); }
+  88%, 100% { transform: translate(0, 0); }
+}
+.iso-explode { animation: isoexplode 2.2s cubic-bezier(.7, 0, .25, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .iso-explode { animation: none; } }
+
 /* Pixel spinner — square ring that ticks in 8 mechanical steps (button loading) */
 @keyframes btnSpin {
   to { transform: rotate(360deg); }

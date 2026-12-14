@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { cn } from "@/lib/cn";
 import { getBtcCycle } from "@/features/btc/queries";
+import { ViewCards } from "@/features/btc/components/ViewCards";
 import {
   ChecksCard, ClocksCard, CostMap, DeepCard, EvidenceCard, LevelsChart, LongRunCard, MacroCard, MoneyCard, PlanCard, PositionCard,
   PostureCard, ProximityCard, RangeCard, RiskCard, RiskHistoryCard, RoutesCard, Scorecard, SourcesCard, ThermometerCard, TimingCard, TopCard,
@@ -12,15 +11,6 @@ export const metadata: Metadata = { title: "BTC Cycle" };
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const VIEWS = [
-  { key: "state", label: "State" },
-  { key: "cycle", label: "Cycle" },
-  { key: "action", label: "Action" },
-  { key: "evidence", label: "Evidence" },
-  { key: "money", label: "Money" },
-  { key: "macro", label: "Macro" },
-] as const;
-
 export default async function BtcCyclePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const { view = "state" } = await searchParams;
   const s = await getBtcCycle();
@@ -28,16 +18,12 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-4 px-4 pb-10 sm:px-6">
-      <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium">
-        {VIEWS.map((v) => (
-          <Link key={v.key} href={`/app/btc?view=${v.key}`} className={cn("rounded-full px-3 py-1", view === v.key ? "bg-brand text-black" : "border border-white/[0.12] text-white/55 hover:text-white")}>
-            {v.label}
-          </Link>
-        ))}
-        <span className="ml-auto rounded-full border border-white/[0.12] px-3 py-1 text-white/55">
+      <div className="flex justify-end">
+        <span className="rounded-full border border-white/[0.12] px-3 py-1 text-[12px] font-medium text-white/55">
           BTC {usd(s.price.spot ?? s.price.close, 2)} · close {usd(s.price.close, 2)} on {s.dataDay}
         </span>
       </div>
+      <ViewCards s={s} view={view} />
 
       {view === "state" && (
         <>

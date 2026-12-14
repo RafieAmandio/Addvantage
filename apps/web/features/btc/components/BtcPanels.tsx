@@ -23,7 +23,7 @@ export function Chip({ tone, children }: { tone: "up" | "down" | "warn" | "mute"
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
         tone === "up" && "bg-up/15 text-up",
         tone === "down" && "bg-down/15 text-down",
         tone === "warn" && "bg-brand/15 text-brand",
@@ -188,10 +188,15 @@ export function CostMap({ s }: { s: BtcSnapshot }) {
     { k: "LTH cost", v: L.lth },
     { k: "STH cost", v: L.sth },
     { k: "True market mean", v: L.tmm },
-  ].filter((t): t is { k: string; v: number } => t.v != null);
+  ]
+    .filter((t): t is { k: string; v: number } => t.v != null)
+    .sort((a, b) => a.v - b.v);
   const lo = Math.min(close, ...ticks.map((t) => t.v)) * 0.92;
   const hi = Math.max(close, ...ticks.map((t) => t.v), (L.realized ?? 0) * 1.25) * 1.04;
-  const pos = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
+  const pct = (v: number) => ((v - lo) / (hi - lo)) * 100;
+  const pos = (v: number) => `${pct(v)}%`;
+  // Labels alternate above and below in price order; the ends anchor inward so they stay inside the card.
+  const anchor = (v: number) => (pct(v) < 18 ? "-translate-x-2" : pct(v) > 82 ? "-translate-x-[calc(100%-8px)]" : "-translate-x-1/2");
   return (
     <Panel title="Cost map" sub={`Last close ${usd(close, 2)} · ${num(s.drawdown.fromHighPct, 2)}% below the ${usd(s.drawdown.high, 2)} high of ${day(s.drawdown.highDate)} · ${s.drawdown.daysSinceHigh} days since`}>
       <div className="relative mt-8 h-3 rounded-full bg-white/[0.06]">
@@ -199,7 +204,7 @@ export function CostMap({ s }: { s: BtcSnapshot }) {
         {ticks.map((t, i) => (
           <div key={t.k} className="absolute top-[-6px]" style={{ left: pos(t.v) }}>
             <div className="h-6 w-px bg-white/50" />
-            <div className={cn("absolute w-max -translate-x-1/2 text-[11px] text-white/60", i % 2 ? "top-7" : "-top-6")}>
+            <div className={cn("absolute w-max text-[11px] text-white/60", anchor(t.v), i % 2 ? "top-7" : "-top-6")}>
               {t.k} {usdK(t.v)}
             </div>
           </div>
@@ -243,23 +248,24 @@ const LINE_NAMES: Record<string, string> = { longRun: "Long run", cycle: "Cycle"
 
 export function Scorecard({ s }: { s: BtcSnapshot }) {
   return (
-    <Panel title="Five lines" sub="Each line scores 0 to 100. Squares are the same weekday over the last 8 weeks.">
+    <Panel title="Five lines" sub="Score 0 to 100 with the 7-day change. Squares: the last 8 weeks.">
       <div className="divide-y divide-white/[0.06]">
         {s.scorecard.lines.map((l) => (
-          <div key={l.key} className="grid grid-cols-[96px_1fr] items-center gap-3 py-3 sm:grid-cols-[110px_120px_1fr_170px]">
-            <div className="text-[13px] font-semibold text-white">{LINE_NAMES[l.key]}</div>
-            <div className="text-[13px] text-white/70">{l.word}</div>
-            <div className="col-span-2 sm:col-span-1">
-              <div className="flex items-baseline gap-2 whitespace-nowrap">
-                <span className="font-num text-[20px] font-semibold text-white">{l.score ?? "n/a"}</span>
-                {l.change7 != null && <span className={cn("text-[12px]", l.change7 > 0 ? "text-up" : l.change7 < 0 ? "text-down" : "text-white/40")}>{l.change7 > 0 ? "+" : ""}{l.change7} 7d</span>}
-                {l.change30 != null && <span className="text-[12px] text-white/40">{l.change30 > 0 ? "+" : ""}{l.change30} 30d</span>}
-              </div>
-              <ScaleBar value={l.score} max={100} />
+          <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_88px_auto] items-center gap-x-4 py-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-white">{LINE_NAMES[l.key]}</div>
+              <div className="truncate text-[12px] text-white/55">{l.word}</div>
             </div>
-            <div className="col-span-2 flex gap-1 sm:col-span-1 sm:justify-end">
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-num text-[20px] font-semibold leading-none text-white">{l.score ?? "n/a"}</span>
+                {l.change7 != null && <span className={cn("text-[11px]", l.change7 > 0 ? "text-up" : l.change7 < 0 ? "text-down" : "text-white/40")}>{l.change7 > 0 ? "+" : ""}{l.change7}</span>}
+              </div>
+              <div className="mt-1.5"><ScaleBar value={l.score} max={100} /></div>
+            </div>
+            <div className="flex gap-[3px]" aria-label="last 8 weeks">
               {l.weekly8.map((v, i) => (
-                <span key={i} title={v == null ? "no reading" : String(v)} className="h-5 w-5 rounded-[4px]" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})` }} />
+                <span key={i} title={v == null ? "no reading" : String(v)} className="h-3.5 w-3.5 rounded-[3px]" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})` }} />
               ))}
             </div>
           </div>
