@@ -7,3 +7,6 @@ CREATE TABLE IF NOT EXISTS "btc_cycle_snapshot" (
     "synced_at" TIMESTAMPTZ(6) NOT NULL,
     CONSTRAINT "btc_cycle_snapshot_pkey" PRIMARY KEY ("id")
 );
+
+-- Server-only table: RLS on with no policies keeps it off the public REST API.
+ALTER TABLE "btc_cycle_snapshot" ENABLE ROW LEVEL SECURITY;
