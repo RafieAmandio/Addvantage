@@ -61,17 +61,17 @@ const ART: Record<string, (a: Tone, b: Tone) => Art> = {
 const line = (s: BtcSnapshot, k: string) => s.scorecard.lines.find((l) => l.key === k)?.word ?? "n/a";
 
 export const VIEWS = [
-  { key: "state", label: "State", read: (s: BtcSnapshot) => s.posture.word },
-  { key: "cycle", label: "Cycle", read: (s: BtcSnapshot) => s.stage },
-  { key: "action", label: "Action", read: (s: BtcSnapshot) => `Zone ${s.posture.zones.find((z) => z.current)?.name ?? "none"}` },
-  { key: "evidence", label: "Evidence", read: (s: BtcSnapshot) => `${s.evidence.total} · ${s.evidence.label}` },
-  { key: "money", label: "Money", read: (s: BtcSnapshot) => line(s, "money") },
-  { key: "macro", label: "Macro", read: (s: BtcSnapshot) => line(s, "macro") },
+  { key: "state", label: "State", desc: "Plan word, risk score and what would change it.", read: (s: BtcSnapshot) => s.posture.word },
+  { key: "cycle", label: "Cycle", desc: "Where this cycle sits against past bottoms and tops.", read: (s: BtcSnapshot) => s.stage },
+  { key: "action", label: "Action", desc: "Buy zones, routes and the levels to watch.", read: (s: BtcSnapshot) => `Zone ${s.posture.zones.find((z) => z.current)?.name ?? "none"}` },
+  { key: "evidence", label: "Evidence", desc: "26 inputs scored, plus the heat gauge.", read: (s: BtcSnapshot) => `${s.evidence.total} · ${s.evidence.label}` },
+  { key: "money", label: "Money", desc: "ETF, long-term holder and stablecoin flows.", read: (s: BtcSnapshot) => line(s, "money") },
+  { key: "macro", label: "Macro", desc: "Liquidity, the dollar, rates and risk appetite.", read: (s: BtcSnapshot) => line(s, "macro") },
 ] as const;
 
 export function ViewCards({ s, view }: { s: BtcSnapshot; view: string }) {
   return (
-    <nav className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <nav className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {VIEWS.map((v) => {
         const on = v.key === view;
         const art = ART[v.key]!(on ? WHITE : BRAND, on ? BRAND : MUTE);
@@ -81,15 +81,20 @@ export function ViewCards({ s, view }: { s: BtcSnapshot; view: string }) {
             href={`/app/btc?view=${v.key}`}
             aria-current={on ? "page" : undefined}
             className={cn(
-              "group flex flex-col rounded-2xl border p-3 transition-colors",
-              on ? "border-brand/60 bg-brand/[0.07]" : "border-white/[0.08] bg-white/[0.02] hover:border-white/20",
+              "group flex min-h-[92px] overflow-hidden rounded-2xl border transition-[border-color,transform,background-color] duration-200 hover:-translate-y-0.5 active:translate-y-0",
+              on ? "border-brand/60 bg-brand/[0.06]" : "border-white/[0.08] bg-white/[0.02] hover:border-white/20",
             )}
           >
-            <div className="flex h-16 items-center justify-center">
-              <IsoScene {...art} u={9} className="h-full max-w-full transition-transform duration-300 group-hover:-translate-y-0.5" />
+            <div className={cn("flex w-28 shrink-0 items-center justify-center p-3 transition-colors", on ? "bg-brand/[0.14]" : "bg-white/[0.03] group-hover:bg-white/[0.06]")}>
+              <IsoScene {...art} u={9} className={cn("h-[60px] max-w-full", on ? "btc-bob" : "btc-hover-bob")} />
             </div>
-            <div className="mt-2 text-[13px] font-semibold text-white">{v.label}</div>
-            <div className={cn("truncate text-[11px]", on ? "text-brand" : "text-white/45")}>{v.read(s)}</div>
+            <div className="min-w-0 flex-1 px-4 py-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[14px] font-semibold text-white">{v.label}</span>
+                <span className={cn("truncate text-[12px] font-medium", on ? "text-brand" : "text-white/55")}>{v.read(s)}</span>
+              </div>
+              <p className="mt-1 text-[12px] leading-[17px] text-white/45">{v.desc}</p>
+            </div>
           </Link>
         );
       })}

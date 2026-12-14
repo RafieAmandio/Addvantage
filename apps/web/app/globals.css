@@ -120,6 +120,37 @@ html, body {
 .iso-explode { animation: isoexplode 2.2s cubic-bezier(.7, 0, .25, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .iso-explode { animation: none; } }
 
+/* BTC Cycle micro-interactions (all off under reduced motion) */
+@keyframes btc-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes btc-slide { from { left: 0; } }
+@keyframes btc-draw { from { stroke-dashoffset: 1; } }
+@keyframes btc-grow { from { transform: scaleX(0); } }
+@keyframes btc-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes btc-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes btc-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 212, 0, 0); } 50% { box-shadow: 0 0 0 4px rgba(255, 212, 0, .16); } }
+.btc-stagger > * { animation: btc-rise .5s cubic-bezier(.2, .7, .2, 1) both; }
+.btc-stagger > :nth-child(2) { animation-delay: 50ms; }
+.btc-stagger > :nth-child(3) { animation-delay: 100ms; }
+.btc-stagger > :nth-child(4) { animation-delay: 150ms; }
+.btc-stagger > :nth-child(5) { animation-delay: 200ms; }
+.btc-stagger > :nth-child(6) { animation-delay: 250ms; }
+.btc-stagger > :nth-child(7) { animation-delay: 300ms; }
+.btc-stagger > :nth-child(n+8) { animation-delay: 350ms; }
+.btc-stagger section.surface { transition: box-shadow .2s ease, transform .2s ease; }
+.btc-stagger section.surface:hover { box-shadow: 0 0 0 1px rgba(255, 212, 0, .22); }
+.btc-marker { animation: btc-slide .9s cubic-bezier(.2, .7, .2, 1) .2s both; }
+.btc-draw { stroke-dasharray: 1; animation: btc-draw 1.4s cubic-bezier(.3, .6, .2, 1) .15s both; }
+.btc-growx { animation: btc-grow .7s cubic-bezier(.2, .7, .2, 1) .2s both; }
+.btc-pop { animation: btc-pop .35s cubic-bezier(.3, 1.5, .5, 1) both; }
+.btc-glow { animation: btc-glow 2.6s ease-in-out infinite; }
+.btc-bob { animation: btc-bob 2.8s ease-in-out infinite; }
+.group:hover .btc-hover-bob { animation: btc-bob 1.2s ease-in-out infinite; }
+.btc-hit .btc-tip { opacity: 0; transition: opacity .12s; }
+.btc-hit:hover .btc-tip { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .btc-stagger > *, .btc-marker, .btc-draw, .btc-growx, .btc-pop, .btc-glow, .btc-bob, .group:hover .btc-hover-bob { animation: none; }
+}
+
 /* Pixel spinner — square ring that ticks in 8 mechanical steps (button loading) */
 @keyframes btnSpin {
   to { transform: rotate(360deg); }

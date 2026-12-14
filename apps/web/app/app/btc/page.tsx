@@ -25,70 +25,60 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
       </div>
       <ViewCards s={s} view={view} />
 
-      {view === "state" && (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <PostureCard s={s} />
-            <CostMap s={s} />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <RiskCard s={s} />
-            <Scorecard s={s} />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <ChecksCard s={s} />
-            <WarningsCard s={s} />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <RangeCard s={s} />
-            <ClocksCard s={s} />
-          </div>
-        </>
-      )}
+      {/* key=view replays the entrance animation when the tab changes */}
+      <div key={view} className="btc-stagger grid gap-4 lg:grid-cols-12">
+        {view === "state" && (
+          <>
+            <Col span={7}><PostureCard s={s} /></Col>
+            <Col span={5}><RiskCard s={s} /></Col>
+            <Col span={12}><CostMap s={s} /></Col>
+            <Col span={5}><Scorecard s={s} /></Col>
+            <Col span={7} stack><ChecksCard s={s} /><WarningsCard s={s} /></Col>
+            <Col span={6}><RangeCard s={s} /></Col>
+            <Col span={6}><ClocksCard s={s} /></Col>
+          </>
+        )}
 
-      {view === "cycle" && (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <ProximityCard s={s} />
-            <PositionCard s={s} />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <DeepCard s={s} />
-            <TopCard s={s} />
-          </div>
-          <RiskHistoryCard s={s} />
-        </>
-      )}
+        {view === "cycle" && (
+          <>
+            <Col span={7}><ProximityCard s={s} /></Col>
+            <Col span={5}><PositionCard s={s} /></Col>
+            <Col span={6}><DeepCard s={s} /></Col>
+            <Col span={6}><TopCard s={s} /></Col>
+            <Col span={12}><RiskHistoryCard s={s} /></Col>
+          </>
+        )}
 
-      {view === "action" && (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <PlanCard s={s} />
-            <RoutesCard s={s} />
-          </div>
-          <LevelsChart s={s} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <TimingCard s={s} />
-            <RangeCard s={s} />
-          </div>
-        </>
-      )}
+        {view === "action" && (
+          <>
+            <Col span={5}><PlanCard s={s} /></Col>
+            <Col span={7}><RoutesCard s={s} /></Col>
+            <Col span={12}><LevelsChart s={s} /></Col>
+            <Col span={7}><TimingCard s={s} /></Col>
+            <Col span={5}><RangeCard s={s} /></Col>
+          </>
+        )}
 
-      {view === "evidence" && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <EvidenceCard s={s} />
-          <div className="space-y-4">
-            <ThermometerCard s={s} />
-            <LongRunCard s={s} />
-          </div>
-        </div>
-      )}
+        {view === "evidence" && (
+          <>
+            <Col span={7}><EvidenceCard s={s} /></Col>
+            <Col span={5} stack><ThermometerCard s={s} /><LongRunCard s={s} /></Col>
+          </>
+        )}
 
-      {view === "money" && <MoneyCard s={s} />}
+        {view === "money" && <Col span={12}><MoneyCard s={s} /></Col>}
 
-      {view === "macro" && <MacroCard s={s} />}
+        {view === "macro" && <Col span={12}><MacroCard s={s} /></Col>}
 
-      <SourcesCard s={s} />
+        <Col span={12}><SourcesCard s={s} /></Col>
+      </div>
     </div>
   );
+}
+
+const SPAN = { 5: "lg:col-span-5", 6: "lg:col-span-6", 7: "lg:col-span-7", 12: "lg:col-span-12" } as const;
+
+/** Grid cell; panels fill its height. `stack` puts several panels in one column. */
+function Col({ span, stack, children }: { span: keyof typeof SPAN; stack?: boolean; children: React.ReactNode }) {
+  return <div className={`${SPAN[span]} min-w-0 ${stack ? "flex flex-col gap-4 [&>section]:flex-1" : "[&>section]:h-full"}`}>{children}</div>;
 }

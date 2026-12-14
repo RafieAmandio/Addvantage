@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { Count } from "./Count";
 import { Panel } from "@/components/ui/Panel";
 import type { BtcSnapshot, Pt, Tri } from "../types";
 
@@ -100,7 +101,7 @@ export function LineChart({
         </g>
       ))}
       {series.map((s, i) => (
-        <path key={i} d={path(s.pts)} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.6} strokeDasharray={s.dash} strokeLinejoin="round" />
+        <path key={i} d={path(s.pts)} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.6} strokeDasharray={s.dash} strokeLinejoin="round" {...(s.dash ? {} : { pathLength: 1, className: "btc-draw" })} />
       ))}
       {(() => {
         // End labels, pushed apart so they never overlap.
@@ -118,6 +119,33 @@ export function LineChart({
           <text x={x(m.date) + 3} y={P.t + 10} fontSize={10} fill="rgba(255,255,255,.55)">{m.label}</text>
         </g>
       ))}
+      {(() => {
+        // Hover columns: CSS shows the date and first-series value under the pointer, no client JS.
+        const n = dates.length;
+        const step = Math.max(1, Math.ceil(n / 90));
+        const colW = ((W - P.l - P.r) / n) * step;
+        const main = series[0]!.pts;
+        const cols = [];
+        for (let i = 0; i < n; i += step) {
+          const v = main[i]?.v;
+          if (v == null || (log && v <= 0)) continue;
+          const cx = x(dates[i]!);
+          const label = `${day(dates[i]!)} · ${fmt(v)}`;
+          const right = cx > (W - P.r) * 0.6;
+          cols.push(
+            <g key={i} className="btc-hit">
+              <rect x={cx - colW / 2} y={P.t} width={colW} height={h - P.t - P.b} fill="transparent" />
+              <g className="btc-tip" pointerEvents="none">
+                <line x1={cx} x2={cx} y1={P.t} y2={h - P.b} stroke="rgba(255,255,255,.35)" />
+                <circle cx={cx} cy={y(v)} r={3.5} fill={series[0]!.color} stroke="#0B0B0B" strokeWidth={1.5} />
+                <rect x={right ? cx - 8 - label.length * 5.6 : cx + 6} y={P.t} width={label.length * 5.6 + 4} height={16} rx={4} fill="#1A1A1A" stroke="rgba(255,255,255,.12)" />
+                <text x={right ? cx - 6 : cx + 8} y={P.t + 11.5} fontSize={10} fill="#fff" textAnchor={right ? "end" : "start"}>{label}</text>
+              </g>
+            </g>,
+          );
+        }
+        return cols;
+      })()}
       {(monthTicks ?? tickYears.map((yy) => `${yy}-01-01`)).filter((d) => Date.parse(d) >= t0).map((d) => (
         <text key={d} x={x(d)} y={h - 6} fontSize={10} fill="rgba(255,255,255,.4)">{monthTicks ? day(d) : d.slice(0, 4)}</text>
       ))}
@@ -137,7 +165,7 @@ function ScaleBar({ value, min = 0, max = 1, edges = [], colors, marker = YELLOW
         stops.slice(0, -1).map((s, i) => (
           <div key={i} className="absolute top-0 h-full" style={{ left: pos(s), width: `calc(${pos(stops[i + 1]!)} - ${pos(s)})`, background: colors[i], opacity: 0.35 }} />
         ))}
-      {value != null && <div className="absolute top-[-2px] h-[14px] w-[3px] rounded" style={{ left: `calc(${pos(value)} - 1px)`, background: marker }} />}
+      {value != null && <div className="btc-marker absolute top-[-2px] h-[14px] w-[3px] rounded" style={{ left: `calc(${pos(value)} - 1px)`, background: marker }} />}
     </div>
   );
 }
@@ -159,7 +187,7 @@ export function PostureCard({ s }: { s: BtcSnapshot }) {
       </div>
       <div className="mt-4 grid grid-cols-6 gap-1">
         {p.order.map((w) => (
-          <div key={w} className={cn("rounded-md py-1.5 text-center text-[12px] font-semibold", w === p.word ? "text-black" : "bg-white/[0.05] text-white/45")} style={w === p.word ? { background: POSTURE_TONE[w] } : undefined}>
+          <div key={w} className={cn("rounded-md py-1.5 text-center text-[12px] font-semibold transition-colors", w === p.word ? "btc-glow text-black" : "bg-white/[0.05] text-white/45 hover:bg-white/[0.09] hover:text-white/70")} style={w === p.word ? { background: POSTURE_TONE[w] } : undefined}>
             {w}
           </div>
         ))}
@@ -227,7 +255,7 @@ export function RiskCard({ s }: { s: BtcSnapshot }) {
   return (
     <Panel title="Cycle Risk" sub="Weekly RSI and price vs the 200-week average, plus MVRV Z and Puell, each ranked against history. 0 is the cheapest reading on record.">
       <div className="flex items-baseline gap-3">
-        <span className="font-num text-[36px] font-semibold text-white">{r.score == null ? "n/a" : r.score.toFixed(4)}</span>
+        <span className="font-num text-[36px] font-semibold text-white">{r.score == null ? "n/a" : <Count value={r.score} decimals={4} duration={900} />}</span>
         <Chip tone={r.band === "buy" ? "up" : r.band === "sell" ? "down" : "mute"}>{r.band === "buy" ? "0 to 0.30" : r.band === "hold" ? "0.30 to 0.60" : r.band === "sell" ? "0.60 to 1.0" : "unconfirmed"}</Chip>
         {weeks != null && <span className="text-[12px] text-white/45">held the band {weeks} week{weeks === 1 ? "" : "s"} (confirmed {day(r.bandSince)})</span>}
       </div>
@@ -258,14 +286,14 @@ export function Scorecard({ s }: { s: BtcSnapshot }) {
             </div>
             <div>
               <div className="flex items-baseline gap-1.5">
-                <span className="font-num text-[20px] font-semibold leading-none text-white">{l.score ?? "n/a"}</span>
+                <span className="font-num text-[20px] font-semibold leading-none text-white">{l.score == null ? "n/a" : <Count value={l.score} />}</span>
                 {l.change7 != null && <span className={cn("text-[11px]", l.change7 > 0 ? "text-up" : l.change7 < 0 ? "text-down" : "text-white/40")}>{l.change7 > 0 ? "+" : ""}{l.change7}</span>}
               </div>
               <div className="mt-1.5"><ScaleBar value={l.score} max={100} /></div>
             </div>
             <div className="flex gap-[3px]" aria-label="last 8 weeks">
               {l.weekly8.map((v, i) => (
-                <span key={i} title={v == null ? "no reading" : String(v)} className="h-3.5 w-3.5 rounded-[3px]" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})` }} />
+                <span key={i} title={v == null ? "no reading" : `${8 - i} week${i === 7 ? "" : "s"} ago: ${v}`} className="btc-pop h-3.5 w-3.5 rounded-[3px] transition-transform hover:scale-125" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})`, animationDelay: `${200 + i * 40}ms` }} />
               ))}
             </div>
           </div>
@@ -576,21 +604,21 @@ export function EvidenceCard({ s }: { s: BtcSnapshot }) {
     >
       <div className="mb-4 grid grid-cols-4 gap-2">
         {(Object.keys(LAYER_NAMES) as (keyof typeof LAYER_NAMES)[]).map((k) => (
-          <div key={k} className="rounded-lg bg-white/[0.04] p-3">
+          <div key={k} className="rounded-lg bg-white/[0.04] p-3 transition-colors hover:bg-white/[0.07]">
             <div className="text-[12px] text-white/55">{LAYER_NAMES[k]}</div>
-            <div className={cn("font-num text-[18px] font-semibold", e.layers[k]! > 0 ? "text-up" : e.layers[k]! < 0 ? "text-down" : "text-white")}>{e.layers[k]! > 0 ? "+" : ""}{e.layers[k]!.toFixed(1)}</div>
+            <div className={cn("font-num text-[18px] font-semibold", e.layers[k]! > 0 ? "text-up" : e.layers[k]! < 0 ? "text-down" : "text-white")}><Count value={e.layers[k]!} decimals={1} signed /></div>
           </div>
         ))}
       </div>
       <div className="divide-y divide-white/[0.06] text-[12px]">
         {e.rows.filter((r) => !r.hidden).map((r) => (
-          <div key={r.key} className="grid grid-cols-[1fr_90px_120px] items-center gap-2 py-1.5">
+          <div key={r.key} className="-mx-2 grid grid-cols-[1fr_90px_120px] items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-white/[0.04]">
             <span className="text-white/75">{r.label}</span>
             <span className="text-right font-num text-white/45">{r.value == null ? "n/a" : num(r.value, Math.abs(r.value) >= 1000 ? 0 : 3)}</span>
             <div className="relative h-3 rounded bg-white/[0.04]">
               <div className="absolute left-1/2 top-0 h-full w-px bg-white/20" />
               {r.weighted != null && r.weighted !== 0 && (
-                <div className="absolute top-0 h-full rounded" style={{ left: r.weighted > 0 ? "50%" : `${50 + (r.weighted / 3) * 50}%`, width: `${(Math.abs(r.weighted) / 3) * 50}%`, background: r.weighted > 0 ? UP : DOWN }} />
+                <div className="btc-growx absolute top-0 h-full rounded" style={{ left: r.weighted > 0 ? "50%" : `${50 + (r.weighted / 3) * 50}%`, width: `${(Math.abs(r.weighted) / 3) * 50}%`, background: r.weighted > 0 ? UP : DOWN, transformOrigin: r.weighted > 0 ? "left" : "right" }} />
               )}
               {r.raw == null && <span className="absolute inset-0 text-center text-[10px] leading-3 text-white/35">no data</span>}
             </div>
