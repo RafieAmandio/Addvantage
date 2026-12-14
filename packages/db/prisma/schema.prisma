@@ -665,6 +665,17 @@ model MacroSnapshot {
   @@map("macro_snapshot")
 }
 
+/// Bitcoin cycle desk: one row, rebuilt daily. `store` carries daily reads that have no free history (skew, funding, OI).
+model BtcCycleSnapshot {
+  id       Int      @id @default(1)
+  dataDay  String   @map("data_day")
+  data     Json
+  store    Json
+  syncedAt DateTime @map("synced_at") @db.Timestamptz(6)
+
+  @@map("btc_cycle_snapshot")
+}
+
 /// Trade journal: one row per trade the member plans, opens or closes. Prices are never rounded.
 model JournalTrade {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
