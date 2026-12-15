@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { applicantEmail, legalName, waiverAcknowledgements } from "./early-access";
 import { bingxUidField } from "./giveaway";
+import { telegramHandle } from "./batch";
 
 /**
  * Black Friday intake (blackfriday.tradevantage.gg). Shared by the web server actions and the
@@ -43,8 +44,7 @@ export const BF_MARKETS = ["forex", "indices", "commodities", "crypto", "stocks"
 export const BF_POSITION_SIZES = ["lt1k", "1k-10k", "10k-100k", "100k+"] as const;
 
 const name = z.string().trim().min(2, "Enter your name").max(120);
-// Telegram handle or WhatsApp number, free text.
-const contact = z.string().trim().min(3, "Enter your Telegram or WhatsApp").max(120);
+const contact = telegramHandle;
 const proofKey = (msg: string) => z.string().trim().min(1, msg).max(500);
 
 export const BlackFridayAnswersSchema = z.object({

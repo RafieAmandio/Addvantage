@@ -86,8 +86,8 @@ export function BatchApplyForm() {
         <Field id="email" label="Email" error={errors.email}>
           <input id="email" type="email" className={cn(input, "h-12")} value={f.email} onChange={(e) => set("email", e.target.value)} aria-invalid={!!errors.email} autoComplete="email" placeholder="you@domain.com" />
         </Field>
-        <Field id="contact" label="Telegram or WhatsApp" hint="Where we reach you if you get a seat." error={errors.contact}>
-          <input id="contact" className={cn(input, "h-12")} value={f.contact} onChange={(e) => set("contact", e.target.value)} aria-invalid={!!errors.contact} />
+        <Field id="contact" label="Telegram" hint="Your handle, like @yourname. Where we reach you if you get a seat." error={errors.contact}>
+          <input id="contact" className={cn(input, "h-12")} value={f.contact} onChange={(e) => set("contact", e.target.value)} aria-invalid={!!errors.contact} autoComplete="off" placeholder="@yourname" />
         </Field>
       </Section>
 
