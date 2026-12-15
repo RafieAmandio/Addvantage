@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { Count } from "./Count";
 import { Panel } from "@/components/ui/Panel";
 import type { BtcSnapshot, Pt, Tri } from "../types";
 
@@ -23,7 +24,7 @@ export function Chip({ tone, children }: { tone: "up" | "down" | "warn" | "mute"
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
+        "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold",
         tone === "up" && "bg-up/15 text-up",
         tone === "down" && "bg-down/15 text-down",
         tone === "warn" && "bg-brand/15 text-brand",
@@ -53,7 +54,7 @@ function Stat({ label, value, sub, className }: { label: string; value: React.Re
 
 /** Line chart over dated points. Optional horizontal guides, shaded region, log scale and markers. */
 export function LineChart({
-  series, h = 180, guides = [], shadeBelow, yMin, yMax, log = false, markers = [], fmt = (n: number) => n.toFixed(2),
+  series, h = 180, guides = [], shadeBelow, yMin, yMax, log = false, markers = [], fmt = (n: number) => n.toFixed(2), w = 720,
 }: {
   series: { pts: Pt[]; color: string; width?: number; dash?: string; label?: string }[];
   h?: number;
@@ -64,8 +65,10 @@ export function LineChart({
   log?: boolean;
   markers?: { date: string; label: string }[];
   fmt?: (n: number) => string;
+  /** viewBox width; set it near the rendered width so the axis text stays readable in narrow panels. */
+  w?: number;
 }) {
-  const W = 720;
+  const W = w;
   const P = { l: 8, r: 64, t: 10, b: 22 };
   const all = series.flatMap((s) => s.pts.map((p) => p.v)).filter((v): v is number => v != null && (!log || v > 0));
   const dates = series[0]!.pts.map((p) => p.date);
@@ -100,7 +103,7 @@ export function LineChart({
         </g>
       ))}
       {series.map((s, i) => (
-        <path key={i} d={path(s.pts)} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.6} strokeDasharray={s.dash} strokeLinejoin="round" />
+        <path key={i} d={path(s.pts)} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.6} strokeDasharray={s.dash} strokeLinejoin="round" {...(s.dash ? {} : { pathLength: 1, className: "btc-draw" })} />
       ))}
       {(() => {
         // End labels, pushed apart so they never overlap.
@@ -118,11 +121,39 @@ export function LineChart({
           <text x={x(m.date) + 3} y={P.t + 10} fontSize={10} fill="rgba(255,255,255,.55)">{m.label}</text>
         </g>
       ))}
+      {(() => {
+        // Hover columns: CSS shows the date and first-series value under the pointer, no client JS.
+        const n = dates.length;
+        const step = Math.max(1, Math.ceil(n / 90));
+        const colW = ((W - P.l - P.r) / n) * step;
+        const main = series[0]!.pts;
+        const cols = [];
+        for (let i = 0; i < n; i += step) {
+          const v = main[i]?.v;
+          if (v == null || (log && v <= 0)) continue;
+          const cx = x(dates[i]!);
+          const label = `${day(dates[i]!)} · ${fmt(v)}`;
+          const right = cx > (W - P.r) * 0.6;
+          cols.push(
+            <g key={i} className="btc-hit">
+              <rect x={cx - colW / 2} y={P.t} width={colW} height={h - P.t - P.b} fill="transparent" />
+              <g className="btc-tip" pointerEvents="none">
+                <line x1={cx} x2={cx} y1={P.t} y2={h - P.b} stroke="rgba(255,255,255,.35)" />
+                <circle cx={cx} cy={y(v)} r={3.5} fill={series[0]!.color} stroke="#0B0B0B" strokeWidth={1.5} />
+                <rect x={right ? cx - 8 - label.length * 5.6 : cx + 6} y={P.t} width={label.length * 5.6 + 4} height={16} rx={4} fill="#1A1A1A" stroke="rgba(255,255,255,.12)" />
+                <text x={right ? cx - 6 : cx + 8} y={P.t + 11.5} fontSize={10} fill="#fff" textAnchor={right ? "end" : "start"}>{label}</text>
+              </g>
+            </g>,
+          );
+        }
+        return cols;
+      })()}
       {(monthTicks ?? tickYears.map((yy) => `${yy}-01-01`)).filter((d) => Date.parse(d) >= t0).map((d) => (
         <text key={d} x={x(d)} y={h - 6} fontSize={10} fill="rgba(255,255,255,.4)">{monthTicks ? day(d) : d.slice(0, 4)}</text>
       ))}
-      <text x={W - P.r + 4} y={P.t + 8} fontSize={10} fill="rgba(255,255,255,.35)">{fmt(log ? Math.exp(hi) : hi)}</text>
-      <text x={W - P.r + 4} y={h - P.b} fontSize={10} fill="rgba(255,255,255,.35)">{fmt(log ? Math.exp(lo) : lo)}</text>
+      {/* min and max labels give way to a guide label sitting on top of them */}
+      {!guides.some((g) => Math.abs(y(g.y) - P.t) < 14) && <text x={W - P.r + 4} y={P.t + 8} fontSize={10} fill="rgba(255,255,255,.35)">{fmt(log ? Math.exp(hi) : hi)}</text>}
+      {!guides.some((g) => Math.abs(y(g.y) - (h - P.b)) < 14) && <text x={W - P.r + 4} y={h - P.b} fontSize={10} fill="rgba(255,255,255,.35)">{fmt(log ? Math.exp(lo) : lo)}</text>}
     </svg>
   );
 }
@@ -137,7 +168,7 @@ function ScaleBar({ value, min = 0, max = 1, edges = [], colors, marker = YELLOW
         stops.slice(0, -1).map((s, i) => (
           <div key={i} className="absolute top-0 h-full" style={{ left: pos(s), width: `calc(${pos(stops[i + 1]!)} - ${pos(s)})`, background: colors[i], opacity: 0.35 }} />
         ))}
-      {value != null && <div className="absolute top-[-2px] h-[14px] w-[3px] rounded" style={{ left: `calc(${pos(value)} - 1px)`, background: marker }} />}
+      {value != null && <div className="btc-marker absolute top-[-2px] h-[14px] w-[3px] rounded" style={{ left: `calc(${pos(value)} - 1px)`, background: marker }} />}
     </div>
   );
 }
@@ -157,9 +188,9 @@ export function PostureCard({ s }: { s: BtcSnapshot }) {
           Since {day(p.since)} · {p.days} day{p.days === 1 ? "" : "s"} · stage <span className="text-white">{s.stage}</span>
         </div>
       </div>
-      <div className="mt-4 grid grid-cols-6 gap-1">
+      <div className="mt-4 grid grid-cols-3 gap-1 sm:grid-cols-6">
         {p.order.map((w) => (
-          <div key={w} className={cn("rounded-md py-1.5 text-center text-[12px] font-semibold", w === p.word ? "text-black" : "bg-white/[0.05] text-white/45")} style={w === p.word ? { background: POSTURE_TONE[w] } : undefined}>
+          <div key={w} className={cn("whitespace-nowrap rounded-md py-1.5 text-center text-[12px] font-semibold transition-colors", w === p.word ? "btc-glow text-black" : "bg-white/[0.05] text-white/45 hover:bg-white/[0.09] hover:text-white/70")} style={w === p.word ? { background: POSTURE_TONE[w] } : undefined}>
             {w}
           </div>
         ))}
@@ -188,10 +219,15 @@ export function CostMap({ s }: { s: BtcSnapshot }) {
     { k: "LTH cost", v: L.lth },
     { k: "STH cost", v: L.sth },
     { k: "True market mean", v: L.tmm },
-  ].filter((t): t is { k: string; v: number } => t.v != null);
+  ]
+    .filter((t): t is { k: string; v: number } => t.v != null)
+    .sort((a, b) => a.v - b.v);
   const lo = Math.min(close, ...ticks.map((t) => t.v)) * 0.92;
   const hi = Math.max(close, ...ticks.map((t) => t.v), (L.realized ?? 0) * 1.25) * 1.04;
-  const pos = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
+  const pct = (v: number) => ((v - lo) / (hi - lo)) * 100;
+  const pos = (v: number) => `${pct(v)}%`;
+  // Labels alternate above and below in price order; the ends anchor inward so they stay inside the card.
+  const anchor = (v: number) => (pct(v) < 18 ? "-translate-x-2" : pct(v) > 82 ? "-translate-x-[calc(100%-8px)]" : "-translate-x-1/2");
   return (
     <Panel title="Cost map" sub={`Last close ${usd(close, 2)} · ${num(s.drawdown.fromHighPct, 2)}% below the ${usd(s.drawdown.high, 2)} high of ${day(s.drawdown.highDate)} · ${s.drawdown.daysSinceHigh} days since`}>
       <div className="relative mt-8 h-3 rounded-full bg-white/[0.06]">
@@ -199,7 +235,7 @@ export function CostMap({ s }: { s: BtcSnapshot }) {
         {ticks.map((t, i) => (
           <div key={t.k} className="absolute top-[-6px]" style={{ left: pos(t.v) }}>
             <div className="h-6 w-px bg-white/50" />
-            <div className={cn("absolute w-max -translate-x-1/2 text-[11px] text-white/60", i % 2 ? "top-7" : "-top-6")}>
+            <div className={cn("absolute w-max text-[11px] text-white/60", anchor(t.v), i % 2 ? "top-7" : "-top-6")}>
               {t.k} {usdK(t.v)}
             </div>
           </div>
@@ -222,7 +258,7 @@ export function RiskCard({ s }: { s: BtcSnapshot }) {
   return (
     <Panel title="Cycle Risk" sub="Weekly RSI and price vs the 200-week average, plus MVRV Z and Puell, each ranked against history. 0 is the cheapest reading on record.">
       <div className="flex items-baseline gap-3">
-        <span className="font-num text-[36px] font-semibold text-white">{r.score == null ? "n/a" : r.score.toFixed(4)}</span>
+        <span className="font-num text-[36px] font-semibold text-white">{r.score == null ? "n/a" : <Count value={r.score} decimals={4} duration={900} />}</span>
         <Chip tone={r.band === "buy" ? "up" : r.band === "sell" ? "down" : "mute"}>{r.band === "buy" ? "0 to 0.30" : r.band === "hold" ? "0.30 to 0.60" : r.band === "sell" ? "0.60 to 1.0" : "unconfirmed"}</Chip>
         {weeks != null && <span className="text-[12px] text-white/45">held the band {weeks} week{weeks === 1 ? "" : "s"} (confirmed {day(r.bandSince)})</span>}
       </div>
@@ -234,7 +270,7 @@ export function RiskCard({ s }: { s: BtcSnapshot }) {
         <Stat label="Puell rank" value={num(r.parts.puell, 4)} sub={`price half ${num(r.pricePillar, 4)}`} />
       </div>
       <div className="mt-4 text-[12px] text-white/45">Last 30 days</div>
-      <LineChart series={[{ pts: r.last30, color: YELLOW }]} yMin={0} yMax={Math.max(0.35, ...r.last30.map((p) => p.v ?? 0))} shadeBelow={0.3} guides={[{ y: 0.3, label: "0.30" }]} fmt={(n) => n.toFixed(2)} h={140} />
+      <LineChart series={[{ pts: r.last30, color: YELLOW }]} yMin={0} yMax={Math.max(0.35, ...r.last30.map((p) => p.v ?? 0))} shadeBelow={0.3} guides={[{ y: 0.3, label: "0.30" }]} fmt={(n) => n.toFixed(2)} h={120} w={420} />
     </Panel>
   );
 }
@@ -243,23 +279,24 @@ const LINE_NAMES: Record<string, string> = { longRun: "Long run", cycle: "Cycle"
 
 export function Scorecard({ s }: { s: BtcSnapshot }) {
   return (
-    <Panel title="Five lines" sub="Each line scores 0 to 100. Squares are the same weekday over the last 8 weeks.">
+    <Panel title="Five lines" sub="Score 0 to 100 with the 7-day change. Squares: the last 8 weeks.">
       <div className="divide-y divide-white/[0.06]">
         {s.scorecard.lines.map((l) => (
-          <div key={l.key} className="grid grid-cols-[96px_1fr] items-center gap-3 py-3 sm:grid-cols-[110px_120px_1fr_170px]">
-            <div className="text-[13px] font-semibold text-white">{LINE_NAMES[l.key]}</div>
-            <div className="text-[13px] text-white/70">{l.word}</div>
-            <div className="col-span-2 sm:col-span-1">
-              <div className="flex items-baseline gap-2 whitespace-nowrap">
-                <span className="font-num text-[20px] font-semibold text-white">{l.score ?? "n/a"}</span>
-                {l.change7 != null && <span className={cn("text-[12px]", l.change7 > 0 ? "text-up" : l.change7 < 0 ? "text-down" : "text-white/40")}>{l.change7 > 0 ? "+" : ""}{l.change7} 7d</span>}
-                {l.change30 != null && <span className="text-[12px] text-white/40">{l.change30 > 0 ? "+" : ""}{l.change30} 30d</span>}
-              </div>
-              <ScaleBar value={l.score} max={100} />
+          <div key={l.key} className="grid grid-cols-[minmax(0,1fr)_88px_auto] items-center gap-x-4 py-3">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-white">{LINE_NAMES[l.key]}</div>
+              <div className="truncate text-[12px] text-white/55">{l.word}</div>
             </div>
-            <div className="col-span-2 flex gap-1 sm:col-span-1 sm:justify-end">
+            <div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="font-num text-[20px] font-semibold leading-none text-white">{l.score == null ? "n/a" : <Count value={l.score} />}</span>
+                {l.change7 != null && <span className={cn("text-[11px]", l.change7 > 0 ? "text-up" : l.change7 < 0 ? "text-down" : "text-white/40")}>{l.change7 > 0 ? "+" : ""}{l.change7}</span>}
+              </div>
+              <div className="mt-1.5"><ScaleBar value={l.score} max={100} /></div>
+            </div>
+            <div className="flex gap-[3px]" aria-label="last 8 weeks">
               {l.weekly8.map((v, i) => (
-                <span key={i} title={v == null ? "no reading" : String(v)} className="h-5 w-5 rounded-[4px]" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})` }} />
+                <span key={i} title={v == null ? "no reading" : `${8 - i} week${i === 7 ? "" : "s"} ago: ${v}`} className="btc-pop h-3.5 w-3.5 rounded-[3px] transition-transform hover:scale-125" style={{ background: v == null ? "rgba(255,255,255,.05)" : `rgba(255,212,0,${0.12 + (v / 100) * 0.88})`, animationDelay: `${200 + i * 40}ms` }} />
               ))}
             </div>
           </div>
@@ -367,7 +404,7 @@ export function ProximityCard({ s }: { s: BtcSnapshot }) {
   const p = s.proximity;
   return (
     <Panel title={`Bottom proximity · ${p.score.toFixed(1)}`} sub={`${p.points} of 96 points. 75 and above has lit up at every major low. Crash lows: ${p.crashLows.map((c) => `${c.label} ${c.score == null ? "n/a" : Math.round(c.score)}`).join(", ")}.`}>
-      <LineChart series={[{ pts: p.history, color: YELLOW, width: 1.2 }]} yMin={0} yMax={100} guides={[{ y: 75, label: "75 lit", color: UP }]} markers={p.crashLows.map((c) => ({ date: c.date, label: c.label }))} fmt={(n) => n.toFixed(0)} h={200} />
+      <LineChart series={[{ pts: p.history, color: YELLOW, width: 1.2 }]} yMin={0} yMax={100} guides={[{ y: 75, label: "75 lit", color: UP }]} markers={p.crashLows.map((c) => ({ date: c.date, label: c.label }))} fmt={(n) => n.toFixed(0)} h={200} w={560} />
       <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-3">
         {Object.entries(p.parts).map(([k, v]) => (
           <div key={k} className="flex justify-between gap-2">
@@ -534,7 +571,7 @@ export function TimingCard({ s }: { s: BtcSnapshot }) {
         <Stat label="US spot premium" value={pct(s.positioning.usPremium, 3)} sub="Coinbase vs Binance" />
       </div>
       <div className="mt-4 text-[12px] text-white/45">Funding by day, OI-weighted, % a year</div>
-      <LineChart series={[{ pts: s.positioning.fundingDaily, color: YELLOW }]} guides={[{ y: 0, label: "0" }]} fmt={(n) => `${n.toFixed(1)}%`} h={120} />
+      <LineChart series={[{ pts: s.positioning.fundingDaily, color: YELLOW }]} guides={[{ y: 0, label: "0" }]} fmt={(n) => `${n.toFixed(1)}%`} h={120} w={560} />
     </Panel>
   );
 }
@@ -547,11 +584,21 @@ export function ThermometerCard({ s }: { s: BtcSnapshot }) {
     <Panel title={`Bitcoin Thermometer · ${t.score == null ? "withheld" : `${t.score.toFixed(1)} ${t.zone}`}`} sub="Seven heat curves, weighted. Context only; it changes no plan condition.">
       <ScaleBar value={t.score} max={100} edges={[20, 40, 55, 70]} colors={["#38BDF8", "#7DD3FC", "#888", "#F97316", DOWN]} />
       <div className="mt-2 flex justify-between text-[11px] text-white/40"><span>Ice Cold</span><span>Cold</span><span>Warm</span><span>Hot</span><span>Burning</span></div>
-      <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[12px] sm:grid-cols-4">
+      <div className="mt-5 divide-y divide-white/[0.06] text-[12px]">
+        <div className="grid grid-cols-[minmax(0,1fr)_72px_minmax(0,1fr)_36px] gap-3 pb-1.5 text-[11px] text-white/35">
+          <span>Curve</span><span className="text-right">Value</span><span>Heat 0 to 100</span><span className="text-right">Weight</span>
+        </div>
         {Object.entries(t.parts).map(([k, p]) => (
-          <div key={k} className="flex justify-between gap-2">
-            <span className="text-white/55">{k.replace(/_/g, " ")}</span>
-            <span className="font-num text-white">{p.heat == null ? "n/a" : p.heat.toFixed(1)}</span>
+          <div key={k} className="-mx-2 grid grid-cols-[minmax(0,1fr)_72px_minmax(0,1fr)_36px] items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-white/[0.04]">
+            <span className="truncate text-white/75">{THERMO[k]?.name ?? k}</span>
+            <span className="text-right font-num text-white/55">{p.value == null ? "n/a" : (THERMO[k]?.fmt ?? ((v: number) => num(v, 2)))(p.value)}</span>
+            <div className="flex items-center gap-2">
+              <div className="relative h-2 flex-1 rounded-full bg-white/[0.06]">
+                {p.heat != null && <div className="btc-growx absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(p.heat, 2)}%`, background: heatColor(p.heat), transformOrigin: "left" }} />}
+              </div>
+              <span className="w-8 text-right font-num text-white">{p.heat == null ? "n/a" : p.heat.toFixed(0)}</span>
+            </div>
+            <span className="text-right font-num text-white/40">{Math.round(p.weight)}%</span>
           </div>
         ))}
       </div>
@@ -560,6 +607,30 @@ export function ThermometerCard({ s }: { s: BtcSnapshot }) {
 }
 
 const LAYER_NAMES = { macro: "Macro", cycle: "Cycle", onchain: "On-chain", positioning: "Positioning" } as const;
+
+const x2 = (v: number) => `${v.toFixed(2)}x`;
+const EV_FORMAT: Record<string, (v: number) => string> = {
+  m2: (v) => pct(v), dxy: (v) => pct(v), fed_bs: (v) => pct(v, 2),
+  curve: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} pts`, real_yield: (v) => pct(v, 2, false), hy: (v) => pct(v, 2, false),
+  ma_stack: (v) => `${v} of 4`, aviv: x2, halving: (v) => `day ${Math.round(v)}`, drawdown: (v) => pct(-v),
+  bottom_checks: (v) => `${v} of 2`, lth_mvrv: x2, sth_mvrv: x2, liveliness: (v) => v.toFixed(3),
+  realized_loss: (v) => `rank ${Math.round(v * 100)}%`, us_premium: (v) => pct(v, 2), ibit: (v) => `${v.toFixed(2)}x avg`,
+  cex_netflow: (v) => btc(v), oi_24h: (v) => pct(v), lth_sopr: (v) => v.toFixed(3),
+  funding: (v) => `${v.toFixed(1)}% yr`, dvol: (v) => v.toFixed(1), iv_term: (v) => pct(v), skew: (v) => `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`,
+  oi_mcap: (v) => pct(v, 2, false),
+};
+const evValue = (k: string, v: number | null) => (v == null ? "n/a" : (EV_FORMAT[k] ?? ((n: number) => num(n, 2)))(v));
+
+const THERMO: Record<string, { name: string; fmt: (v: number) => string }> = {
+  mvrv_z: { name: "MVRV Z-score", fmt: (v) => v.toFixed(2) },
+  nupl: { name: "NUPL", fmt: (v) => v.toFixed(3) },
+  funding_ema30: { name: "Funding, 30-day", fmt: (v) => `${v.toFixed(1)}% yr` },
+  sopr: { name: "SOPR", fmt: (v) => v.toFixed(3) },
+  puell: { name: "Puell multiple", fmt: (v) => v.toFixed(2) },
+  reserve_risk: { name: "Reserve risk", fmt: (v) => v.toFixed(4) },
+  rhodl: { name: "RHODL ratio", fmt: (v) => Math.round(v).toLocaleString("en-US") },
+};
+const heatColor = (h: number) => (h < 20 ? "#38BDF8" : h < 40 ? "#7DD3FC" : h < 55 ? "#888" : h < 70 ? "#F97316" : DOWN);
 
 export function EvidenceCard({ s }: { s: BtcSnapshot }) {
   const e = s.evidence;
@@ -570,21 +641,21 @@ export function EvidenceCard({ s }: { s: BtcSnapshot }) {
     >
       <div className="mb-4 grid grid-cols-4 gap-2">
         {(Object.keys(LAYER_NAMES) as (keyof typeof LAYER_NAMES)[]).map((k) => (
-          <div key={k} className="rounded-lg bg-white/[0.04] p-3">
+          <div key={k} className="rounded-lg bg-white/[0.04] p-3 transition-colors hover:bg-white/[0.07]">
             <div className="text-[12px] text-white/55">{LAYER_NAMES[k]}</div>
-            <div className={cn("font-num text-[18px] font-semibold", e.layers[k]! > 0 ? "text-up" : e.layers[k]! < 0 ? "text-down" : "text-white")}>{e.layers[k]! > 0 ? "+" : ""}{e.layers[k]!.toFixed(1)}</div>
+            <div className={cn("font-num text-[18px] font-semibold", e.layers[k]! > 0 ? "text-up" : e.layers[k]! < 0 ? "text-down" : "text-white")}><Count value={e.layers[k]!} decimals={1} signed /></div>
           </div>
         ))}
       </div>
       <div className="divide-y divide-white/[0.06] text-[12px]">
         {e.rows.filter((r) => !r.hidden).map((r) => (
-          <div key={r.key} className="grid grid-cols-[1fr_90px_120px] items-center gap-2 py-1.5">
+          <div key={r.key} className="-mx-2 grid grid-cols-[1fr_90px_120px] items-center gap-2 rounded-md px-2 py-1.5 transition-colors hover:bg-white/[0.04]">
             <span className="text-white/75">{r.label}</span>
-            <span className="text-right font-num text-white/45">{r.value == null ? "n/a" : num(r.value, Math.abs(r.value) >= 1000 ? 0 : 3)}</span>
+            <span className="text-right font-num text-white/45">{evValue(r.key, r.value)}</span>
             <div className="relative h-3 rounded bg-white/[0.04]">
               <div className="absolute left-1/2 top-0 h-full w-px bg-white/20" />
               {r.weighted != null && r.weighted !== 0 && (
-                <div className="absolute top-0 h-full rounded" style={{ left: r.weighted > 0 ? "50%" : `${50 + (r.weighted / 3) * 50}%`, width: `${(Math.abs(r.weighted) / 3) * 50}%`, background: r.weighted > 0 ? UP : DOWN }} />
+                <div className="btc-growx absolute top-0 h-full rounded" style={{ left: r.weighted > 0 ? "50%" : `${50 + (r.weighted / 3) * 50}%`, width: `${(Math.abs(r.weighted) / 3) * 50}%`, background: r.weighted > 0 ? UP : DOWN, transformOrigin: r.weighted > 0 ? "left" : "right" }} />
               )}
               {r.raw == null && <span className="absolute inset-0 text-center text-[10px] leading-3 text-white/35">no data</span>}
             </div>

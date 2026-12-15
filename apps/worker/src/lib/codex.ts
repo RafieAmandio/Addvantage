@@ -202,11 +202,21 @@ export function textFromStream(sse: string): string {
   return (done.join("") || deltas).trim();
 }
 
+/** Thrown while the ChatGPT plan's usage limit is in force; callers should stop the batch, not retry. */
+export class CodexUsageLimitError extends Error {
+  status = 429;
+  constructor(public until: number) {
+    super(`codex: usage limit, paused until ${new Date(until).toISOString()}`);
+  }
+}
+let pausedUntil = 0;
+
 /** POST one Responses call to the Codex backend; retries once with a forced refresh on 401. */
 export async function codexRespond(
   tokens: ReturnType<typeof createCodexTokenStore>,
   body: Record<string, unknown>,
 ): Promise<string> {
+  if (Date.now() < pausedUntil) throw new CodexUsageLimitError(pausedUntil);
   for (const force of [false, true]) {
     const { accessToken, accountId } = await tokens.get(force);
     const res = await fetch(CODEX_URL, {
@@ -222,6 +232,12 @@ export async function codexRespond(
       body: JSON.stringify({ ...body, stream: true, store: false }),
     });
     if (res.status === 401 && !force) continue;
+    if (res.status === 429) {
+      // Body carries resets_in_seconds on a plan limit; fall back to 30 minutes.
+      const secs = Number((await res.text()).match(/"resets_in_seconds"\s*:\s*(\d+)/)?.[1] ?? 1800);
+      pausedUntil = Date.now() + Math.min(secs, 6 * 3600) * 1000;
+      throw new CodexUsageLimitError(pausedUntil);
+    }
     if (!res.ok) throw new Error(`codex: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
     return textFromStream(await res.text());
   }

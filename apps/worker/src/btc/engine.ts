@@ -376,13 +376,15 @@ export function readDay(c: Ctx, t: number): DayRead | null {
         (!!etfSteady && lth.accumulating && funding7 !== null && funding7 >= -5 && funding7 <= 25))
     : null;
   const optSplit = pc !== null && skewNow !== null ? (pc < 0.65 && skewNow >= 0.18) || (pc > 1.0 && skewNow <= 0.08) : null;
+  const usdK = (x: number) => `$${(x / 1000).toFixed(1)}K`;
+  const usdM = (x: number) => `${x < 0 ? "-" : ""}$${(Math.abs(x) / 1e6).toFixed(1)}M`;
   const checks: DayRead["checks"] = {
-    lth_capitulation_cool: { pass: lth.phase === null ? null : lth.easing && !(lth.stress && !lth.easing), detail: `LTH phase ${lth.phase ?? "unknown"}, loss sends ${lth.lossRising ? "rising" : lth.lossChangePct !== null && lth.lossChangePct <= -10 ? "easing" : "flat"}` },
-    etf_dual_gate: { pass: etfGate, detail: etf ? `7d avg ${(etf.avg7 / 1e6).toFixed(2)}M per session, activity ${(etf.activityPct ?? 0).toFixed(1)}% of peak` : "ETF flows unavailable" },
-    reclaim_sth: { pass: close > sth, detail: `close ${close.toFixed(2)} vs STH cost ${sth.toFixed(2)}` },
-    reclaim_tmm: { pass: close > tmm, detail: `close ${close.toFixed(2)} vs true market mean ${tmm.toFixed(2)}` },
-    spot_followthrough: { pass: spotFollow, detail: etf ? `ETF 7d ${(etf.avg7 / 1e6).toFixed(1)}M, LTH ${lth.accumulating ? "accumulating" : lth.easing ? "easing" : "neither"}` : "ETF flows unavailable" },
-    options_dual_resolve: { pass: optSplit === null ? null : !optSplit && skewNow! < 0.18, detail: pc !== null ? `put/call ${pc.toFixed(4)}, 1w 25d skew ${skewNow?.toFixed(4) ?? "n/a"}` : "options unavailable" },
+    lth_capitulation_cool: { pass: lth.phase === null ? null : lth.easing && !(lth.stress && !lth.easing), detail: `Long-term holders in ${lth.phase ?? "an unknown phase"}, their losses ${lth.lossRising ? "rising" : lth.lossChangePct !== null && lth.lossChangePct <= -10 ? "easing" : "flat"}` },
+    etf_dual_gate: { pass: etfGate, detail: etf ? `ETF ${usdM(etf.avg7)} a session over 7 days, trading at ${(etf.activityPct ?? 0).toFixed(0)}% of peak` : "ETF flows unavailable" },
+    reclaim_sth: { pass: close > sth, detail: `Close ${usdK(close)} vs recent-buyer cost ${usdK(sth)}` },
+    reclaim_tmm: { pass: close > tmm, detail: `Close ${usdK(close)} vs true market mean ${usdK(tmm)}` },
+    spot_followthrough: { pass: spotFollow, detail: etf ? `ETF ${usdM(etf.avg7)} a session over 7 days, long-term holders ${lth.accumulating ? "buying" : lth.easing ? "selling less" : "neither buying nor easing"}` : "ETF flows unavailable" },
+    options_dual_resolve: { pass: optSplit === null ? null : !optSplit && skewNow! < 0.18, detail: pc !== null ? `Put/call ${pc.toFixed(2)}, 1-week crash premium ${skewNow === null ? "n/a" : `${(skewNow * 100).toFixed(1)}%`}` : "Options unavailable" },
   };
   const checksPassed = Object.values(checks).filter((x) => x.pass === true).length;
 
@@ -397,10 +399,10 @@ export function readDay(c: Ctx, t: number): DayRead | null {
     (lth.stress && !lth.easing) ||
     (lth.loss30 !== null && lth.lossPrior !== null && lth.lossMedian !== null && lth.loss30 >= lth.lossPrior * 1.1 && lth.loss30 >= lth.lossMedian);
   const warnings: DayRead["warnings"] = {
-    lth_stress_reaccelerate: { active: lth.loss30 === null ? null : w1, detail: lth.loss30 !== null ? `LTH loss 30d avg ${(lth.loss30 / 1e6).toFixed(2)}M vs prior ${((lth.lossPrior ?? 0) / 1e6).toFixed(2)}M, 1y median ${((lth.lossMedian ?? 0) / 1e6).toFixed(2)}M` : "unavailable" },
-    reject_toward_realized: { active: underRpStreak >= 14 && lth.lossRising, detail: `${underRpStreak} closes below realized price (needs 14 with LTH stress rising)` },
-    etf_bleed_resumes: { active: etf ? etf.avg7 < -200e6 && etf.outStreak >= 5 : null, detail: etf ? `7d avg ${(etf.avg7 / 1e6).toFixed(1)}M, outflow streak ${etf.outStreak}` : "ETF flows unavailable" },
-    options_crash_premium_spike: { active: skewNow === null || skewRising5 === null ? null : skewNow >= 0.18 && skewRising5, detail: skews.length < 6 ? `collecting skew history (${skews.length} of 6 closes)` : `skew ${skewNow?.toFixed(4)}, rising 5 closes: ${skewRising5 ? "yes" : "no"}` },
+    lth_stress_reaccelerate: { active: lth.loss30 === null ? null : w1, detail: lth.loss30 !== null ? `Long-term holder losses ${usdM(lth.loss30)} a day over 30 days, ${usdM(lth.lossPrior ?? 0)} before, ${usdM(lth.lossMedian ?? 0)} 1-year median` : "Unavailable" },
+    reject_toward_realized: { active: underRpStreak >= 14 && lth.lossRising, detail: `${underRpStreak} closes below realized price; 14 with rising holder losses triggers it` },
+    etf_bleed_resumes: { active: etf ? etf.avg7 < -200e6 && etf.outStreak >= 5 : null, detail: etf ? `ETF ${usdM(etf.avg7)} a session over 7 days, ${etf.outStreak} outflow day${etf.outStreak === 1 ? "" : "s"} in a row` : "ETF flows unavailable" },
+    options_crash_premium_spike: { active: skewNow === null || skewRising5 === null ? null : skewNow >= 0.18 && skewRising5, detail: skews.length < 6 ? `Collecting crash-premium history (${skews.length} of 6 closes)` : `Crash premium ${((skewNow ?? 0) * 100).toFixed(1)}%, ${skewRising5 ? "rising 5 closes running" : "not rising 5 closes running"}` },
   };
   const warningsActive = Object.values(warnings).filter((x) => x.active === true).length;
   const warningsUnknown = Object.values(warnings).filter((x) => x.active === null).length;
