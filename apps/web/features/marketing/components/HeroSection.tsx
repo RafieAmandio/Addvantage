@@ -35,6 +35,9 @@ export function MarketingNav({ home = "" }: { home?: "" | "/" }) {
             <Link href="/faq" className="tv-link py-1">
               FAQ
             </Link>
+            <Link href="/recap-2026" className="tv-link py-1">
+              2026 Recap
+            </Link>
           </nav>
           <div className="flex items-center gap-2 md:gap-3">
             <Link href="/login" className="tv-btn tv-btn-sm px-3 text-tv-ink">
@@ -53,6 +56,16 @@ export function MarketingNav({ home = "" }: { home?: "" | "/" }) {
 function Copy() {
   return (
     <div className="relative z-10 flex flex-col items-center text-center">
+      <Link
+        href="/recap-2026"
+        className="mb-6 inline-flex items-center gap-2 rounded-full border border-tv-ink/15 bg-white/60 px-3.5 py-1.5 text-[13px] text-tv-ink transition-colors hover:border-tv-ink/40"
+      >
+        <span className="whitespace-nowrap rounded-full bg-[#FFD400] px-2 py-0.5 text-[11px] font-semibold">2026 Recap</span>
+        <span className="whitespace-nowrap">
+          154 calls, +73.5R<span className="hidden sm:inline">. Every one checked</span>
+        </span>
+        <span aria-hidden>→</span>
+      </Link>
       <h1 className="text-[clamp(2.75rem,6.6vw,6rem)] font-semibold leading-[0.92] tracking-[-0.04em]">
         <span className="block">Read the market.</span>
         <span className="block">
