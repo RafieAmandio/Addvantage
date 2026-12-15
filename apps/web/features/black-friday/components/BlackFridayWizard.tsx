@@ -27,7 +27,7 @@ import {
   type Destination,
 } from "@/features/black-friday/content";
 
-type Plan = "free" | "full";
+type Plan = "full";
 type Method = "usdt" | "bca";
 type ProofKind = "bingx" | "payment";
 interface Proof {
@@ -68,7 +68,7 @@ export function BlackFridayWizard() {
   const [positionSize, setPositionSize] = useState("");
   const [lossBucket, setLossBucket] = useState("");
   const [bingxUid, setBingxUid] = useState("");
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [plan, setPlan] = useState<Plan | null>("full");
   const [method, setMethod] = useState<Method | null>(null);
   // Apply's four acknowledgements, then the promo's own (dinner only for Full).
   const [acks, setAcks] = useState<Record<string, boolean>>({ risk: false, ownResearch: false, noGuarantee: false, terms: false, review: false, scope: false, dinner: false });
@@ -89,7 +89,7 @@ export function BlackFridayWizard() {
     EMAIL_RE.test(email.trim()) && name.trim().length >= 2 && contact.trim().length >= 3,
     !!experience && markets.length > 0 && !!positionSize && !!lossBucket,
     UID_RE.test(bingxUid) && !!proofs.bingx.path && !proofs.bingx.busy,
-    plan === "free" || (plan === "full" && !!payMethod && !!proofs.payment.path && !proofs.payment.busy),
+    plan === "full" && !!payMethod && !!proofs.payment.path && !proofs.payment.busy,
     promoAcks(plan).every((a) => acks[a.key]) && ACK_ITEMS.every((a) => acks[a.key]) && nameOk,
   ][step];
 
@@ -193,7 +193,7 @@ export function BlackFridayWizard() {
             Get the desk.
           </h1>
           <p className={cn("mt-5 max-w-[30rem] text-[17px] leading-[1.55] text-tv-graphite", (step > 0 || done) && "hidden md:block")}>
-            Sign up on BingX with our code, then pick a plan. Free opens the crypto tools and the news desk. Full access is every tool for a year:{" "}
+            Sign up on BingX with our code, then get Full access: every tool for a year,{" "}
             <Was>{WAS_PRICE}</Was>, now <span className="font-mono">{NOW_PRICE}</span>.
           </p>
 
@@ -340,9 +340,9 @@ export function BlackFridayWizard() {
               )}
 
               {step === 3 && (
-                <Step title="Pick a plan">
-                  <div role="radiogroup" aria-label="Plan" className="grid gap-3 pt-1 sm:grid-cols-2">
-                    {(["free", "full"] as const).map((k) => {
+                <Step title="Your plan">
+                  <div role="radiogroup" aria-label="Plan" className="grid gap-3 pt-1">
+                    {(["full"] as const).map((k) => {
                       const p = PLANS[k];
                       const on = plan === k;
                       return (
@@ -382,7 +382,7 @@ export function BlackFridayWizard() {
                       );
                     })}
                   </div>
-                  <p className="text-[14px] text-tv-mute">The desk reviews every application before access is granted, on both plans.</p>
+                  <p className="text-[14px] text-tv-mute">The desk reviews every application before access is granted.</p>
 
                   {plan === "full" && (
                     <div className="space-y-6">
@@ -705,7 +705,7 @@ function Upload({ id, label: text, hint: h, proof, onSelect }: { id: string; lab
 function Done({ plan, uid, method }: { plan: Plan | null; uid: string; method: Method | null }) {
   const full = plan === "full";
   const rows: [string, string][] = [
-    ["Plan", full ? PLANS.full.name : PLANS.free.name],
+    ["Plan", PLANS.full.name],
     ["BingX UID", uid],
     ...(full ? ([["Payment", `${method === "bca" && BCA_DESTINATION ? BCA_DESTINATION.amountLabel : USDT_DESTINATION.amountLabel}, receipt attached`]] as [string, string][]) : []),
     ["Status", "Waiting for review"],
@@ -718,7 +718,7 @@ function Done({ plan, uid, method }: { plan: Plan | null; uid: string; method: M
       </p>
       <h2 className="mt-4 text-[clamp(2.4rem,4.4vw,3.75rem)] font-semibold leading-[0.98] tracking-[-0.035em]">Submitted.</h2>
       <p className="mt-5 max-w-[34rem] text-[17px] leading-[1.55] text-tv-graphite">
-        Every application is reviewed by the desk before access is granted, on the free plan and on Full access. We&apos;ll email you.
+        Every application is reviewed by the desk before access is granted. We&apos;ll email you.
       </p>
       {full && (
         <div className="mt-6 max-w-[34rem]">
@@ -751,7 +751,7 @@ function Done({ plan, uid, method }: { plan: Plan | null; uid: string; method: M
 function promoAcks(plan: Plan | null): { key: string; label: string }[] {
   return [
     { key: "review", label: PROMO_ACKS.review },
-    { key: "scope", label: PROMO_ACKS.scope[plan === "full" ? "full" : "free"] },
+    { key: "scope", label: PROMO_ACKS.scope },
     ...(plan === "full" ? [{ key: "dinner", label: PROMO_ACKS.dinner }] : []),
   ];
 }

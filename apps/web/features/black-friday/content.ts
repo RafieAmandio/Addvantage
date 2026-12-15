@@ -42,13 +42,6 @@ export const POSITION_OPTIONS = [
 ] as const;
 
 export const PLANS = {
-  free: {
-    n: "00",
-    name: "Free account",
-    price: "$0",
-    term: "No payment",
-    lines: ["Real-time market updates and trading plans in the group", "Token Unlocks radar", "Upgrade Radar", "The news desk"],
-  },
   full: {
     n: "01",
     name: "Full access",
@@ -91,11 +84,8 @@ export const BCA_DESTINATION: Destination | null =
  * stored with them in `acknowledgements`. Only promo facts; apply has no refund clause, so neither does this.
  */
 export const PROMO_ACKS = {
-  review: "Every application is reviewed by the desk. Access starts only once mine is approved, on the free plan and on Full access alike.",
-  scope: {
-    free: "The free account opens the group with market updates and trading plans, plus Token Unlocks, Upgrade Radar and the news desk. The rest of the desk needs VIP+ Trader.",
-    full: "Full access is VIP+ Trader for 1 year, counted from the day my application is approved.",
-  },
+  review: "Every application is reviewed by the desk. Access starts only once mine is approved.",
+  scope: "Full access is VIP+ Trader for 1 year, counted from the day my application is approved.",
   dinner:
     "The BingX dinner is a chance to be invited, at the desk's discretion, for 10 seats sponsored by BingX. It is an invitation the desk may extend, not something I win or am owed.",
 } as const;

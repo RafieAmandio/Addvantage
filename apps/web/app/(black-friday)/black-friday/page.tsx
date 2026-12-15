@@ -8,7 +8,7 @@ import { tvFonts } from "@/features/marketing/lib/fonts";
 import { BlackFridayWizard } from "@/features/black-friday/components/BlackFridayWizard";
 
 const description =
-  "Open a BingX account with code TRADEVANTAGE, then apply for a free TradeVantage account or a year of full access for $500.";
+  "Open a BingX account with code TRADEVANTAGE, then apply for a year of full TradeVantage access for $500.";
 
 export const metadata: Metadata = {
   title: { absolute: "Black Friday | TradeVantage x BingX" },
