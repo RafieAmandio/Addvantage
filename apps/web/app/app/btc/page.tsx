@@ -4,7 +4,7 @@ import { ViewRail } from "@/features/btc/components/ViewCards";
 import {
   ChecksCard, ClocksCard, CostMap, DeepCard, EvidenceCard, LevelsChart, LongRunCard, MacroCard, MoneyCard, PlanCard, PositionCard,
   PostureCard, ProximityCard, RangeCard, RiskCard, RiskHistoryCard, RoutesCard, Scorecard, SourcesCard, ThermometerCard, TimingCard, TopCard,
-  WarningsCard, usd,
+  WarningsCard,
 } from "@/features/btc/components/BtcPanels";
 
 export const metadata: Metadata = { title: "BTC Cycle" };
@@ -20,23 +20,16 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
     <div className="gap-6 px-4 pb-10 sm:px-6 lg:flex lg:items-start">
       <div className="mb-4 lg:mb-0 lg:w-52 lg:shrink-0 lg:self-stretch"><ViewRail s={s} view={view} /></div>
       <div className="min-w-0 flex-1 space-y-4">
-      <div className="flex justify-end">
-        <span className="rounded-full border border-white/[0.12] px-3 py-1 text-[12px] font-medium text-white/55">
-          BTC {usd(s.price.spot ?? s.price.close, 2)} · close {usd(s.price.close, 2)} on {s.dataDay}
-        </span>
-      </div>
 
       {/* key=view replays the entrance animation when the tab changes */}
       <div key={view} className="btc-stagger grid gap-4 lg:grid-cols-12">
         {view === "state" && (
           <>
-            <Col span={7}><PostureCard s={s} /></Col>
+            <Col span={7} stack><PostureCard s={s} /><ClocksCard s={s} /></Col>
             <Col span={5}><RiskCard s={s} /></Col>
             <Col span={12}><CostMap s={s} /></Col>
-            <Col span={5}><Scorecard s={s} /></Col>
+            <Col span={5} stack><Scorecard s={s} /><RangeCard s={s} /></Col>
             <Col span={7} stack><ChecksCard s={s} /><WarningsCard s={s} /></Col>
-            <Col span={6}><RangeCard s={s} /></Col>
-            <Col span={6}><ClocksCard s={s} /></Col>
           </>
         )}
 
@@ -63,7 +56,7 @@ export default async function BtcCyclePage({ searchParams }: { searchParams: Pro
         {view === "evidence" && (
           <>
             <Col span={7}><EvidenceCard s={s} /></Col>
-            <Col span={5} stack><ThermometerCard s={s} /><LongRunCard s={s} /></Col>
+            <Col span={5}><div className="space-y-4"><ThermometerCard s={s} /><LongRunCard s={s} /></div></Col>
           </>
         )}
 

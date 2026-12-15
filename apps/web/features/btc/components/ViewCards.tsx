@@ -2,6 +2,7 @@ import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { BRAND, MUTE, WHITE, IsoScene, type Box, type Coin, type Tone } from "@/components/ui/Iso";
 import type { BtcSnapshot } from "../types";
+import { day, usd } from "./BtcPanels";
 
 type Art = { boxes?: Box[]; coins?: Coin[] };
 
@@ -71,8 +72,16 @@ export const VIEWS = [
 
 /** Vertical rail beside the content; a sideways strip on mobile. */
 export function ViewRail({ s, view }: { s: BtcSnapshot; view: string }) {
+  const late = s.sources.filter((x) => x.late);
   return (
-    <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:sticky lg:top-[84px] lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
+    <div className="lg:sticky lg:top-[84px]">
+    {/* Price sits at the top of the rail so the rail and the panels start on one line. */}
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-xl border border-white/[0.08] px-3 py-2 lg:block lg:py-2.5">
+      <div className="text-[11px] text-white/40">BTC</div>
+      <div className="font-num text-[18px] font-semibold leading-6 text-white">{usd(s.price.spot ?? s.price.close, 2)}</div>
+      <div className="text-[11px] text-white/40">Close {usd(s.price.close, 2)} on {day(s.dataDay)}</div>
+    </div>
+    <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0">
       {VIEWS.map((v) => {
         const on = v.key === view;
         const art = ART[v.key]!(on ? WHITE : BRAND, on ? BRAND : MUTE);
@@ -95,5 +104,10 @@ export function ViewRail({ s, view }: { s: BtcSnapshot; view: string }) {
         );
       })}
     </nav>
+    <p className="mt-4 hidden px-3 text-[11px] leading-4 text-white/35 lg:block">
+      Built {new Date(s.builtAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })} WIB.{" "}
+      {late.length ? <span className="text-brand">{late.length} source{late.length === 1 ? "" : "s"} late.</span> : "All sources current."}
+    </p>
+    </div>
   );
 }

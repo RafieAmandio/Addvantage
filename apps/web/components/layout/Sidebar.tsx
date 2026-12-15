@@ -182,7 +182,11 @@ export function Sidebar() {
     };
   }, [navOpen]);
 
-  const collapsed = sidebarCollapsed;
+  // BTC Cycle has its own section rail, so the sidebar starts folded there; the toggle still opens it.
+  const ownRail = pathname.startsWith("/app/btc");
+  const [openHere, setOpenHere] = useState(false);
+  useEffect(() => setOpenHere(false), [pathname]);
+  const collapsed = ownRail ? !openHere : sidebarCollapsed;
   const group = (g: string | string[]) =>
     nav.filter((n) => !n.hidden && (Array.isArray(g) ? g.includes(n.group) : n.group === g));
 
@@ -201,7 +205,7 @@ export function Sidebar() {
             : <img src="/logo-vantage.png" alt="+vantage" width={319} height={73} className="h-7 w-auto" />}
         </Link>
         <button
-          onClick={() => (navOpen ? setNavOpen(false) : setSidebarCollapsed(!collapsed))}
+          onClick={() => (navOpen ? setNavOpen(false) : ownRail ? setOpenHere(!openHere) : setSidebarCollapsed(!collapsed))}
           aria-label={navOpen ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={navOpen ? "Close" : collapsed ? "Expand sidebar · \\" : "Collapse sidebar · \\"}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/50 transition-colors hover:bg-panel hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
