@@ -29,8 +29,14 @@ export const BATCH_BROKERS = ["exness", "bingx", "other", "none"] as const;
 
 const pick = { errorMap: () => ({ message: "Pick one" }) };
 const name = z.string().trim().min(2, "Enter your name").max(120);
-// Telegram handle or WhatsApp number, free text.
-const contact = z.string().trim().min(3, "Enter your Telegram or WhatsApp").max(120);
+// Telegram username (5 to 32 letters, digits or _), stored as "@handle".
+export const TELEGRAM_HANDLE_RE = /^@?[A-Za-z0-9_]{5,32}$/;
+export const telegramHandle = z
+  .string()
+  .trim()
+  .regex(TELEGRAM_HANDLE_RE, "Enter your Telegram handle, like @yourname")
+  .transform((s) => (s.startsWith("@") ? s : `@${s}`));
+const contact = telegramHandle;
 
 export const BatchAnswersSchema = z.object({
   experience: z.enum(BATCH_EXPERIENCE, pick),

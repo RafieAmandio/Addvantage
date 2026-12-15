@@ -20,7 +20,7 @@ import { batchService } from "../batch.service.js";
 const input = {
   email: "a@b.co",
   name: "Ada Lovelace",
-  contact: "@ada",
+  contact: "@ada_lovelace",
   answers: { experience: "3-5" as const, markets: ["forex" as const], broker: "exness" as const, process: "x".repeat(80), goal: "y".repeat(40) },
 };
 

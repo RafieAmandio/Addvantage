@@ -36,7 +36,7 @@ const YEAR = 365 * 24 * 3600 * 1000;
 const input = {
   email: "a@b.co",
   name: "Ada Lovelace",
-  contact: "@ada",
+  contact: "@ada_lovelace",
   answers: { experience: "1-3" as const, markets: ["crypto" as const], positionSize: "lt1k" as const },
   biggestLossBucket: "500-1k" as const,
   bingxUid: "123456789",
@@ -119,7 +119,7 @@ describe("blackFridayService", () => {
     repo.findByUid.mockResolvedValue({ id: "other", email: "someone@else.co" });
     await expect(blackFridayService.submit(input)).rejects.toMatchObject({ statusCode: 409, message: UID_TAKEN });
     await expect(
-      blackFridayService.draft({ email: "a@b.co", name: "Ada", contact: "@ada", bingxUid: "123456789" }),
+      blackFridayService.draft({ email: "a@b.co", name: "Ada", contact: "@ada_lovelace", bingxUid: "123456789" }),
     ).rejects.toMatchObject({ statusCode: 409 });
     expect(repo.finalize).not.toHaveBeenCalled();
   });

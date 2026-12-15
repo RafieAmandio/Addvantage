@@ -9,7 +9,7 @@ import { Roll } from "@/features/marketing/components/Roll";
 import { Build } from "@/features/marketing/components/iso/Build";
 import { CopyPrice } from "@/features/marketing/components/iso/CopyPrice";
 import { Ticker } from "@/features/marketing/components/iso/Ticker";
-import { BF_LOSS_BUCKETS } from "@tradevantage/shared/schema";
+import { BF_LOSS_BUCKETS, TELEGRAM_HANDLE_RE } from "@tradevantage/shared/schema";
 import { DinnerCard } from "@/features/black-friday/components/DinnerFigure";
 import { saveBlackFridayDraft, submitBlackFridayApplication } from "@/features/black-friday/actions";
 import {
@@ -86,7 +86,7 @@ export function BlackFridayWizard() {
   const payMethod: Method | null = BCA_DESTINATION ? method : "usdt";
 
   const canContinue = [
-    EMAIL_RE.test(email.trim()) && name.trim().length >= 2 && contact.trim().length >= 3,
+    EMAIL_RE.test(email.trim()) && name.trim().length >= 2 && TELEGRAM_HANDLE_RE.test(contact.trim()),
     !!experience && markets.length > 0 && !!positionSize && !!lossBucket,
     UID_RE.test(bingxUid) && !!proofs.bingx.path && !proofs.bingx.busy,
     plan === "full" && !!payMethod && !!proofs.payment.path && !proofs.payment.busy,
@@ -254,8 +254,8 @@ export function BlackFridayWizard() {
                   <Field id="bf-name" label="Name">
                     <TextInput valid={name.trim().length >= 2} id="bf-name" type="text" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="First and last name" />
                   </Field>
-                  <Field id="bf-contact" label="Telegram or WhatsApp" hint="A handle like @yourname, or a number with country code.">
-                    <TextInput valid={contact.trim().length >= 3} id="bf-contact" type="text" autoComplete="off" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@handle or +62 812 0000 0000" />
+                  <Field id="bf-contact" label="Telegram" hint="Your handle, like @yourname.">
+                    <TextInput valid={TELEGRAM_HANDLE_RE.test(contact.trim())} id="bf-contact" type="text" autoComplete="off" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="@yourname" />
                   </Field>
                 </Step>
               )}
