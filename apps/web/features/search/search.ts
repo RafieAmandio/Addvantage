@@ -1,8 +1,12 @@
+import { FOREX_PAIRS } from "@tradevantage/shared";
 import { allHashtags, getHashtagMeta } from "@/features/tags/constants";
+import { nav } from "@/components/layout/nav";
 import type { ConsultMessage } from "@/features/consult/types";
 import { logger } from "@/lib/logger";
 
 export type ResultKind =
+  | "instrument"
+  | "page"
   | "news"
   | "primer"
   | "channel"
@@ -105,6 +109,33 @@ function getHashtagResults(tokens: string[]): SearchResult[] {
   return results;
 }
 
+const GROUP_LABEL: Record<string, string> = { major: "Major", cross: "Cross", commodity: "Commodity", index: "Index" };
+
+/** Pairs by ticker ("eurusd", "eur usd", "eur/usd") or name ("gold", "pound"). */
+export function getInstrumentResults(query: string): SearchResult[] {
+  const q = query.toLowerCase().trim();
+  const squashed = q.replace(/[\s/]+/g, "");
+  if (!q) return [];
+  return FOREX_PAIRS.flatMap((p) => {
+    const sym = p.symbol.replace("/", "").toLowerCase();
+    const name = p.label.toLowerCase();
+    const score = sym === squashed ? 100 : sym.startsWith(squashed) ? 60 : sym.includes(squashed) ? 40 : name.includes(q) ? 30 : 0;
+    if (!score) return [];
+    return [{ kind: "instrument" as const, id: p.symbol, title: p.symbol.replace("/", ""), snippet: p.label, href: `/app/instrument/${p.symbol.replace("/", "")}`, meta: GROUP_LABEL[p.group], score }];
+  });
+}
+
+/** App pages by name or what they're for. */
+export function getPageResults(tokens: string[]): SearchResult[] {
+  return nav
+    .filter((n) => !n.hidden && n.group !== "admin")
+    .flatMap((n) => {
+      const sc = scoreHaystack(n.label.toLowerCase(), [], `${n.label} ${n.tagline}`.toLowerCase(), tokens);
+      return sc > 0 ? [{ kind: "page" as const, id: n.href, title: n.label, snippet: n.tagline, href: n.href, score: sc + 5 }] : [];
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
 function scoreHaystack(
   title: string,
   tags: string[],
@@ -186,7 +217,7 @@ export async function search(
     Promise.resolve(getLocalConsultResults(tokens)),
   ]);
 
-  const all = [...newsResults, ...hashtagResults, ...consultResults];
+  const all = [...getInstrumentResults(q), ...getPageResults(tokens), ...newsResults, ...hashtagResults, ...consultResults];
   all.sort((a, b) => b.score - a.score);
   return all.slice(0, limit);
 }
@@ -195,6 +226,8 @@ export const KIND_META: Record<
   ResultKind,
   { label: string; code: string; order: number }
 > = {
+  instrument: { label: "Instruments", code: "", order: -2 },
+  page: { label: "Pages", code: "", order: -1 },
   news: { label: "News", code: "TX-01", order: 1 },
   plan: { label: "Trading Plan", code: "TX-03", order: 2 },
   primer: { label: "Education", code: "TX-05", order: 3 },
