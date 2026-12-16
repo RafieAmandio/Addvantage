@@ -18,6 +18,14 @@ interface PersistResult {
 const URL_DEDUP_SOURCES = new Set(["TRUMP"]);
 
 /**
+ * The rephrase model writes pairs as "EUR/USD" or "eurusd" at times; pair pages match tags
+ * exactly ("EURUSD"), so store one spelling.
+ */
+export function normalizeAffects(affects: string[]): string[] {
+  return [...new Set(affects.map((a) => a.trim().toUpperCase().replace(/^([A-Z]{3})[/ -]([A-Z]{3})$/, "$1$2")).filter(Boolean))];
+}
+
+/**
  * Takes fresh Candidates from an adapter and:
  *   1. Checks source_url (catches dupes where rawText varies per run).
  *   2. Computes content_hash from (sourceCode, externalId).
@@ -79,7 +87,7 @@ export async function persistCandidates(
 
     const { output: rephrased } = rephraseResult;
 
-    const affects = c.canonicalAffects ?? rephrased.affects;
+    const affects = normalizeAffects(c.canonicalAffects ?? rephrased.affects);
     const impact = c.canonicalImpact ?? rephrased.impact;
 
     try {
