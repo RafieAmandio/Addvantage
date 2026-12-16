@@ -12,7 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { Bar } from "@/features/chart/components/PriceChart";
-import { rsiDivergences, rsiSeries } from "@/features/instrument/lib/indicators";
+import { rsiDivergences, rsiPivots, rsiSeries } from "@/features/instrument/lib/indicators";
 
 export interface ChartLevel {
   price: number;
@@ -90,8 +90,7 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
       return best;
     };
     const first = times[0]!;
-    createSeriesMarkers(
-      series,
+    const pinMarkers =
       pins
         .filter((p) => sec(p.time) >= first)
         .map((p) => ({
@@ -101,8 +100,7 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
           size: 0.6,
           color: p.kind === "macro" ? "#FFD400" : p.bias === "bullish" ? "#00DD94" : p.bias === "bearish" ? "#FF454D" : "rgba(255,255,255,.7)",
         }))
-        .sort((a, b) => a.time - b.time),
-    );
+        ;
 
     // RSI pane, with 70/50/30 guides.
     const closes = bars.map((b) => b.close);
@@ -114,8 +112,27 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
     }
     chart.panes()[1]?.setHeight(Math.round(height * 0.26));
 
+    // Peaks and dips: the same number on the RSI pivot and on its candle, so they can be matched.
+    // Pivots that form a divergence take its colour; the rest stay grey.
+    const divs = rsiDivergences(bars);
+    const divColor = new Map<number, string>();
+    for (const d of divs) for (const p of [d.from, d.to]) divColor.set(p.i, DIV_COLOR[d.kind]);
+    const piv = rsiPivots(rsi);
+    const all = [...piv.highs.map((i) => ({ i, high: true })), ...piv.lows.map((i) => ({ i, high: false }))].sort((a, b) => a.i - b.i);
+    const mark = (i: number, high: boolean, n: number) => ({
+      time: times[i]!,
+      position: high ? ("aboveBar" as const) : ("belowBar" as const),
+      shape: high ? ("arrowDown" as const) : ("arrowUp" as const),
+      color: divColor.get(i) ?? "rgba(255,255,255,.45)",
+      text: String(n),
+      size: 0.5,
+    });
+    const pivotMarks = all.map((p, n) => mark(p.i, p.high, n + 1));
+    createSeriesMarkers(series, [...pinMarkers, ...pivotMarks].sort((a, b) => a.time - b.time));
+    createSeriesMarkers(rsiLine, pivotMarks);
+
     // Divergences: one short segment per pane, pivot to pivot.
-    for (const d of rsiDivergences(bars)) {
+    for (const d of divs) {
       const opts = { color: DIV_COLOR[d.kind], lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null };
       chart.addSeries(LineSeries, opts, 0).setData([{ time: times[d.from.i]!, value: d.from.price }, { time: times[d.to.i]!, value: d.to.price }]);
       chart.addSeries(LineSeries, opts, 1).setData([{ time: times[d.from.i]!, value: d.from.rsi }, { time: times[d.to.i]!, value: d.to.rsi }]);
