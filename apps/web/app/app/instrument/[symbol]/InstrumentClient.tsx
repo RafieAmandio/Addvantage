@@ -18,7 +18,9 @@ import { AssetLogo } from "@/features/instrument/components/AssetLogo";
 import { EventTimeline } from "@/features/instrument/components/EventTimeline";
 import { LevelLadder } from "@/features/instrument/components/LevelLadder";
 import { SizeCalculator } from "@/features/instrument/components/SizeCalculator";
-import { atrPercentile, keyLevels, liveAtr, pipSize, toFourHour, trend, type Trend } from "@/features/instrument/lib/desk";
+import { atrPercentile, keyLevels, liveAtr, pipSize, toHours, toWeekly, trend, type Trend } from "@/features/instrument/lib/desk";
+import { DivergenceStrip, type Tf } from "@/features/instrument/components/DivergenceStrip";
+import type { DivergenceKind } from "@/features/instrument/lib/indicators";
 import { ATR_PERIOD } from "@tradevantage/shared";
 import { useNow } from "@/features/dashboard/hooks/useLive";
 import { useSeenNews } from "@/features/news/hooks/useSeenNews";
@@ -88,7 +90,8 @@ export default function InstrumentClient({
   const { tier } = useAppState();
   const paid = isPaid(tier);
   const { ids: seenIds, hydrated } = useSeenNews();
-  const [tf, setTf] = useState<"1H" | "4H" | "1D">("4H");
+  const [tf, setTf] = useState<Tf>("4H");
+  const [divShow, setDivShow] = useState<DivergenceKind[]>(["bullish", "bearish"]);
   const now = useNow(60_000);
 
   const last = hourly.at(-1)?.close ?? atrRow?.price ?? rsi?.price ?? null;
@@ -114,8 +117,11 @@ export default function InstrumentClient({
     return out;
   }, [atr, prev, paid, top, last]);
 
-  const four = useMemo(() => toFourHour(hourly), [hourly]);
-  const bars = tf === "1H" ? hourly : tf === "4H" ? four : daily;
+  const byTf = useMemo<Record<Tf, Bar[]>>(
+    () => ({ "1H": hourly, "4H": toHours(hourly, 4), "12H": toHours(hourly, 12), "1D": daily, "1W": toWeekly(daily) }),
+    [hourly, daily],
+  );
+  const bars = byTf[tf];
   const pins: ChartPin[] = useMemo(() => {
     const end = bars.at(-1)?.time ?? "";
     return [
@@ -227,7 +233,7 @@ export default function InstrumentClient({
           }
           action={
             <div className="flex gap-4 text-[13px]" role="group" aria-label="Timeframe">
-              {(["1H", "4H", "1D"] as const).map((t) => (
+              {(["1H", "4H", "12H", "1D", "1W"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -241,7 +247,8 @@ export default function InstrumentClient({
             </div>
           }
         >
-          <InstrumentChart bars={bars} levels={levels} pins={pins} height={440} />
+          <InstrumentChart bars={bars} levels={levels} pins={pins} height={560} show={divShow} />
+          <DivergenceStrip byTf={byTf} active={tf} onPick={setTf} show={divShow} onShow={setDivShow} />
           {isMockMode() && ( // Chart Lab is coming soon in production
             <Link href={`/app/lab/${symbol}`} className="mt-3 inline-flex h-9 items-center rounded-full border border-white/[0.14] px-4 text-[13px] font-medium text-white hover:bg-raised">
               Open in Chart Lab

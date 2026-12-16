@@ -137,3 +137,43 @@ describe("liveAtr", () => {
     expect(liveAtr(row, 1.075)).toBe(row);
   });
 });
+
+import { rsiDivergences } from "@/features/instrument/lib/indicators";
+import { toHours, toWeekly } from "@/features/instrument/lib/desk";
+
+describe("RSI divergence and timeframes", () => {
+  const mk = (closes: number[]) => closes.map((c, i) => ({ time: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), open: c, high: c + 0.1, low: c - 0.1, close: c }));
+  // Strong rally to a high, pullback, then a weaker grind to a marginally higher high.
+  const up = [...Array.from({ length: 20 }, (_, i) => 100 + i), ...Array.from({ length: 8 }, (_, i) => 119 - i * 1.5), ...Array.from({ length: 16 }, (_, i) => 107 + i * 0.85), ...Array.from({ length: 10 }, (_, i) => 119 - i)];
+  it("finds a bearish divergence on a weaker higher high", () => {
+    const d = rsiDivergences(mk(up));
+    expect(d.some((x) => x.kind === "bearish" && x.to.price > x.from.price && x.to.rsi < x.from.rsi)).toBe(true);
+  });
+  it("mirrors to a bullish divergence", () => {
+    const d = rsiDivergences(mk(up.map((c) => 240 - c)));
+    expect(d.some((x) => x.kind === "bullish" && x.to.price < x.from.price && x.to.rsi > x.from.rsi)).toBe(true);
+  });
+  it("finds nothing in a steady trend", () => {
+    expect(rsiDivergences(mk(Array.from({ length: 80 }, (_, i) => 100 + i)))).toEqual([]);
+  });
+  it("groups 12H on UTC halves and weeks from Monday", () => {
+    const h = mk(Array.from({ length: 48 }, (_, i) => i));
+    const t = toHours(h, 12);
+    expect(t.map((b) => b.time.slice(11, 13))).toEqual(["00", "12", "00", "12"]);
+    expect(t[0]).toMatchObject({ open: 0, close: 11, high: 11.1, low: -0.1 });
+    const d = Array.from({ length: 14 }, (_, i) => ({ time: new Date(Date.UTC(2026, 11, 7) + i * 86_400_000).toISOString(), open: i, high: i, low: i, close: i }));
+    const w = toWeekly(d); // 2026-12-07 is a Monday
+    expect(w.map((b) => b.time.slice(0, 10))).toEqual(["2026-12-07", "2026-12-14"]);
+    expect(w[0]).toMatchObject({ open: 0, close: 6 });
+  });
+});
+
+describe("hidden divergence", () => {
+  const mk = (closes: number[]) => closes.map((c, i) => ({ time: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), open: c, high: c + 0.1, low: c - 0.1, close: c }));
+  // Uptrend: sharp drop to a low, rally, then a deeper RSI dip that holds a higher price low.
+  const series = [...Array.from({ length: 20 }, (_, i) => 100 + i * 0.5), ...Array.from({ length: 6 }, (_, i) => 110 - i * 0.6), ...Array.from({ length: 12 }, (_, i) => 107 + i * 1.2), ...Array.from({ length: 6 }, (_, i) => 120 - i * 2.2), ...Array.from({ length: 12 }, (_, i) => 108 + i)];
+  it("flags a higher price low with a lower RSI low as hidden bullish", () => {
+    const d = rsiDivergences(mk(series));
+    expect(d.some((x) => x.kind === "hidden-bullish" && x.to.price > x.from.price && x.to.rsi < x.from.rsi)).toBe(true);
+  });
+});

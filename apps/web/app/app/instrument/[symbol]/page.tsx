@@ -59,7 +59,8 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
   const [rsi, atr, hourlyRows, dailyRows, news, plans, bulletins, macro, macroData] = await Promise.all([
     apiGet<RsiDetail>(`/rsi/detail/${enc}`).catch(() => null),
     apiGet<AtrPair & { label: string }>(`/atr/detail/${enc}`).catch(() => null),
-    listBars({ symbol: canonical, interval: "1h", from: new Date(now - 14 * 86_400_000), to: new Date(now) }),
+    // 60 days of 1H: enough 12H bars (about 120) for RSI 14 pivots.
+    listBars({ symbol: canonical, interval: "1h", from: new Date(now - 60 * 86_400_000), to: new Date(now) }),
     listBars({ symbol: canonical, interval: "1d", from: new Date(now - 400 * 86_400_000), to: new Date(now) }),
     apiGet<NewsListItem[]>(`/news?affects=${encodeURIComponent(sym)}&limit=50`).catch(() => [] as NewsListItem[]),
     listPublishedPlans({ limit: 20 }),
@@ -77,7 +78,7 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
 
   let hourly = toChartBars(hourlyRows);
   let daily = toChartBars(dailyRows);
-  if (hourly.length === 0 && isMockMode()) hourly = generateMockBars(sym, { hours: 14 * 24, basePrice: atr?.price ?? undefined });
+  if (hourly.length === 0 && isMockMode()) hourly = generateMockBars(sym, { hours: 60 * 24, basePrice: atr?.price ?? undefined });
   if (daily.length === 0) daily = toDaily(hourly);
 
   const setups = plans

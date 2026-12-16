@@ -135,17 +135,26 @@ export function lotSize(input: { symbol: string; balance: number; riskPct: numbe
 }
 
 /** Group 1h bars into 4h bars on the UTC 00/04/08/12/16/20 grid. */
-export function toFourHour(hourly: Bar[]): Bar[] {
+/** Merge bars into buckets keyed by `key(ms)`; open of the first, close of the last. */
+function bucket(bars: Bar[], key: (t: number) => number): Bar[] {
   const out = new Map<number, Bar>();
-  for (const b of hourly) {
-    const t = Date.parse(b.time);
-    const k = t - (t % (4 * 3_600_000));
+  for (const b of bars) {
+    const k = key(Date.parse(b.time));
     const g = out.get(k);
     if (!g) out.set(k, { ...b, time: new Date(k).toISOString() });
     else Object.assign(g, { high: Math.max(g.high, b.high), low: Math.min(g.low, b.low), close: b.close });
   }
   return [...out.values()];
 }
+
+/** UTC-aligned 4H or 12H bars from 1H bars. */
+export const toHours = (hourly: Bar[], n: number): Bar[] => bucket(hourly, (t) => t - (t % (n * 3_600_000)));
+export const toFourHour = (hourly: Bar[]): Bar[] => toHours(hourly, 4);
+
+/** Weeks starting Monday 00:00 UTC, from daily bars. */
+const WEEK = 7 * 86_400_000;
+const MONDAY = 4 * 86_400_000; // 1970-01-01 was a Thursday
+export const toWeekly = (daily: Bar[]): Bar[] => bucket(daily, (t) => t - ((t - MONDAY) % WEEK));
 
 /**
  * The ATR row is a snapshot from the last sync; price keeps moving. Stretch today's range to the
