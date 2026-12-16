@@ -64,19 +64,15 @@ export function dailyCondition(daily: Bar[], atrPeriod: number, rsiPeriod = 14):
   });
 }
 
+export type DivergenceKind = "bullish" | "bearish" | "hidden-bullish" | "hidden-bearish";
+
 export interface Divergence {
-  kind: "bullish" | "bearish";
+  kind: DivergenceKind;
   /** Earlier and later pivot: bar index, price at the pivot, RSI at the pivot. */
   from: { i: number; price: number; rsi: number };
   to: { i: number; price: number; rsi: number };
 }
 
-/**
- * Regular RSI divergence, the way TradingView's built-in "RSI Divergence" finds it: pivots on RSI
- * (5 bars each side), consecutive pivots 5 to 60 bars apart, and price at those bars disagreeing.
- * Bearish: price higher high, RSI lower high. Bullish: price lower low, RSI higher low.
- * A pivot needs 5 closed bars after it, so the newest divergence shows up 5 bars late.
- */
 /** RSI peaks and dips: bars whose RSI is the highest (or lowest) of `look` bars on each side. */
 export function rsiPivots(rsi: (number | null)[], look = 5): { highs: number[]; lows: number[] } {
   const pivot = (i: number, cmp: (a: number, b: number) => boolean) => {
@@ -94,29 +90,31 @@ export function rsiPivots(rsi: (number | null)[], look = 5): { highs: number[]; 
   return { highs, lows };
 }
 
+/**
+ * RSI divergences, the way TradingView's built-in "RSI Divergence" finds them: pivots on RSI
+ * (5 bars each side), consecutive pivots 5 to 60 bars apart, price read at those bars.
+ * - Bearish: price higher high, RSI lower high (reversal down).
+ * - Bullish: price lower low, RSI higher low (reversal up).
+ * - Hidden bearish: price lower high, RSI higher high (downtrend continues).
+ * - Hidden bullish: price higher low, RSI lower low (uptrend continues).
+ * A pivot needs 5 closed bars after it, so the newest divergence shows up 5 bars late.
+ */
 export function rsiDivergences(bars: Pick<Bar, "high" | "low" | "close">[], period = 14, look = 5, minGap = 5, maxGap = 60): Divergence[] {
   const rsi = rsiSeries(bars.map((b) => b.close), period);
   const { highs, lows } = rsiPivots(rsi, look);
-  const isHigh = new Set(highs);
-  const isLow = new Set(lows);
   const out: Divergence[] = [];
-  let lastHigh = -1;
-  let lastLow = -1;
-  for (let i = 0; i < bars.length; i++) {
-    if (isHigh.has(i)) {
-      const j = lastHigh;
-      if (j >= 0 && i - j >= minGap && i - j <= maxGap && bars[i]!.high > bars[j]!.high && rsi[i]! < rsi[j]!) {
-        out.push({ kind: "bearish", from: { i: j, price: bars[j]!.high, rsi: rsi[j]! }, to: { i, price: bars[i]!.high, rsi: rsi[i]! } });
-      }
-      lastHigh = i;
+  const pairs = (idx: number[], price: (i: number) => number, regular: DivergenceKind, hidden: DivergenceKind, regularIf: (dp: number, dr: number) => boolean) => {
+    for (let n = 1; n < idx.length; n++) {
+      const j = idx[n - 1]!;
+      const i = idx[n]!;
+      if (i - j < minGap || i - j > maxGap) continue;
+      const dp = price(i) - price(j);
+      const dr = rsi[i]! - rsi[j]!;
+      const kind = regularIf(dp, dr) ? regular : regularIf(-dp, -dr) ? hidden : null;
+      if (kind) out.push({ kind, from: { i: j, price: price(j), rsi: rsi[j]! }, to: { i, price: price(i), rsi: rsi[i]! } });
     }
-    if (isLow.has(i)) {
-      const j = lastLow;
-      if (j >= 0 && i - j >= minGap && i - j <= maxGap && bars[i]!.low < bars[j]!.low && rsi[i]! > rsi[j]!) {
-        out.push({ kind: "bullish", from: { i: j, price: bars[j]!.low, rsi: rsi[j]! }, to: { i, price: bars[i]!.low, rsi: rsi[i]! } });
-      }
-      lastLow = i;
-    }
-  }
-  return out;
+  };
+  pairs(highs, (i) => bars[i]!.high, "bearish", "hidden-bearish", (dp, dr) => dp > 0 && dr < 0);
+  pairs(lows, (i) => bars[i]!.low, "bullish", "hidden-bullish", (dp, dr) => dp < 0 && dr > 0);
+  return out.sort((a, b) => a.to.i - b.to.i);
 }

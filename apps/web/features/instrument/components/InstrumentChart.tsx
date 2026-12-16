@@ -12,7 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { Bar } from "@/features/chart/components/PriceChart";
-import { rsiDivergences, rsiPivots, rsiSeries } from "@/features/instrument/lib/indicators";
+import { rsiDivergences, rsiSeries, type DivergenceKind } from "@/features/instrument/lib/indicators";
 
 export interface ChartLevel {
   price: number;
@@ -36,13 +36,19 @@ const LEVEL_STYLE: Record<ChartLevel["kind"], { color: string; style: LineStyle 
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000) as UTCTimestamp;
 
-const DIV_COLOR = { bullish: "#00DD94", bearish: "#FF454D" } as const;
+/** Colour and tag per kind, as TradingView's RSI Divergence draws them; hidden ones are dashed. */
+export const DIV_STYLE: Record<DivergenceKind, { color: string; tag: string; label: string }> = {
+  bullish: { color: "#00DD94", tag: "Bull", label: "Bull" },
+  bearish: { color: "#FF454D", tag: "Bear", label: "Bear" },
+  "hidden-bullish": { color: "rgba(0,221,148,.6)", tag: "H Bull", label: "Hidden bull" },
+  "hidden-bearish": { color: "rgba(255,69,77,.6)", tag: "H Bear", label: "Hidden bear" },
+};
 
 /**
  * Candles with the desk's levels drawn on (plan, ATR band, previous day high/low, news and macro pins),
  * and an RSI 14 pane under them. RSI divergences are joined pivot to pivot on both panes.
  */
-export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Bar[]; levels: ChartLevel[]; pins: ChartPin[]; height?: number }) {
+export function InstrumentChart({ bars, levels, pins, height = 460, show = ["bullish", "bearish"] }: { bars: Bar[]; levels: ChartLevel[]; pins: ChartPin[]; height?: number; show?: DivergenceKind[] }) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -112,35 +118,23 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
     }
     chart.panes()[1]?.setHeight(Math.round(height * 0.26));
 
-    // Only the pivots that matter: the last 5 divergences (both ends numbered alike on price and RSI)
-    // and the latest peak and dip in grey, which the next divergence would be measured from.
-    const divs = rsiDivergences(bars).slice(-5);
-    const piv = rsiPivots(rsi);
-    const mark = (i: number, high: boolean, color: string, text: string) => ({
-      time: times[i]!,
-      position: high ? ("aboveBar" as const) : ("belowBar" as const),
-      shape: high ? ("arrowDown" as const) : ("arrowUp" as const),
-      color,
-      text,
-      size: 0.5,
+    // Divergences: a line pivot to pivot on both panes, one tag at the second pivot where it confirms.
+    const divs = rsiDivergences(bars).filter((d) => show.includes(d.kind));
+    const tags = divs.map((d) => {
+      const up = d.kind === "bullish" || d.kind === "hidden-bullish";
+      return { time: times[d.to.i]!, position: up ? ("belowBar" as const) : ("aboveBar" as const), shape: "circle" as const, size: 0.1, color: DIV_STYLE[d.kind].color, text: DIV_STYLE[d.kind].tag };
     });
-    const used = new Set(divs.flatMap((d) => [d.from.i, d.to.i]));
-    const pivotMarks = [
-      ...divs.flatMap((d, n) => [d.from, d.to].map((p) => mark(p.i, d.kind === "bearish", DIV_COLOR[d.kind], String(n + 1)))),
-      ...[piv.highs.at(-1), piv.lows.at(-1)].flatMap((i, k) => (i == null || used.has(i) ? [] : [mark(i, k === 0, "rgba(255,255,255,.45)", "")])),
-    ].sort((a, b) => a.time - b.time);
-    createSeriesMarkers(series, [...pinMarkers, ...pivotMarks].sort((a, b) => a.time - b.time));
-    createSeriesMarkers(rsiLine, pivotMarks);
-
-    // Divergences: one short segment per pane, pivot to pivot.
+    createSeriesMarkers(series, [...pinMarkers, ...tags].sort((a, b) => a.time - b.time));
+    createSeriesMarkers(rsiLine, tags);
     for (const d of divs) {
-      const opts = { color: DIV_COLOR[d.kind], lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null };
+      const hidden = d.kind.startsWith("hidden");
+      const opts = { color: DIV_STYLE[d.kind].color, lineWidth: 2 as const, lineStyle: hidden ? LineStyle.Dashed : LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null };
       chart.addSeries(LineSeries, opts, 0).setData([{ time: times[d.from.i]!, value: d.from.price }, { time: times[d.to.i]!, value: d.to.price }]);
       chart.addSeries(LineSeries, opts, 1).setData([{ time: times[d.from.i]!, value: d.from.rsi }, { time: times[d.to.i]!, value: d.to.rsi }]);
     }
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [bars, levels, pins, height]);
+  }, [bars, levels, pins, height, show]);
 
   if (bars.length === 0) {
     return (

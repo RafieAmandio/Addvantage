@@ -167,3 +167,13 @@ describe("RSI divergence and timeframes", () => {
     expect(w[0]).toMatchObject({ open: 0, close: 6 });
   });
 });
+
+describe("hidden divergence", () => {
+  const mk = (closes: number[]) => closes.map((c, i) => ({ time: new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), open: c, high: c + 0.1, low: c - 0.1, close: c }));
+  // Uptrend: sharp drop to a low, rally, then a deeper RSI dip that holds a higher price low.
+  const series = [...Array.from({ length: 20 }, (_, i) => 100 + i * 0.5), ...Array.from({ length: 6 }, (_, i) => 110 - i * 0.6), ...Array.from({ length: 12 }, (_, i) => 107 + i * 1.2), ...Array.from({ length: 6 }, (_, i) => 120 - i * 2.2), ...Array.from({ length: 12 }, (_, i) => 108 + i)];
+  it("flags a higher price low with a lower RSI low as hidden bullish", () => {
+    const d = rsiDivergences(mk(series));
+    expect(d.some((x) => x.kind === "hidden-bullish" && x.to.price > x.from.price && x.to.rsi < x.from.rsi)).toBe(true);
+  });
+});

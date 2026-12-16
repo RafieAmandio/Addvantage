@@ -20,6 +20,7 @@ import { LevelLadder } from "@/features/instrument/components/LevelLadder";
 import { SizeCalculator } from "@/features/instrument/components/SizeCalculator";
 import { atrPercentile, keyLevels, liveAtr, pipSize, toHours, toWeekly, trend, type Trend } from "@/features/instrument/lib/desk";
 import { DivergenceStrip, type Tf } from "@/features/instrument/components/DivergenceStrip";
+import type { DivergenceKind } from "@/features/instrument/lib/indicators";
 import { ATR_PERIOD } from "@tradevantage/shared";
 import { useNow } from "@/features/dashboard/hooks/useLive";
 import { useSeenNews } from "@/features/news/hooks/useSeenNews";
@@ -90,6 +91,7 @@ export default function InstrumentClient({
   const paid = isPaid(tier);
   const { ids: seenIds, hydrated } = useSeenNews();
   const [tf, setTf] = useState<Tf>("4H");
+  const [divShow, setDivShow] = useState<DivergenceKind[]>(["bullish", "bearish"]);
   const now = useNow(60_000);
 
   const last = hourly.at(-1)?.close ?? atrRow?.price ?? rsi?.price ?? null;
@@ -245,8 +247,8 @@ export default function InstrumentClient({
             </div>
           }
         >
-          <InstrumentChart bars={bars} levels={levels} pins={pins} height={560} />
-          <DivergenceStrip byTf={byTf} active={tf} onPick={setTf} />
+          <InstrumentChart bars={bars} levels={levels} pins={pins} height={560} show={divShow} />
+          <DivergenceStrip byTf={byTf} active={tf} onPick={setTf} show={divShow} onShow={setDivShow} />
           {isMockMode() && ( // Chart Lab is coming soon in production
             <Link href={`/app/lab/${symbol}`} className="mt-3 inline-flex h-9 items-center rounded-full border border-white/[0.14] px-4 text-[13px] font-medium text-white hover:bg-raised">
               Open in Chart Lab
