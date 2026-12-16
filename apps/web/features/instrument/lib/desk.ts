@@ -146,3 +146,18 @@ export function toFourHour(hourly: Bar[]): Bar[] {
   }
   return [...out.values()];
 }
+
+/**
+ * The ATR row is a snapshot from the last sync; price keeps moving. Stretch today's range to the
+ * live price and recompute range used and the band (top = low + ATR, floor = high − ATR) from it.
+ */
+export function liveAtr<T extends { atr: number; dailyHigh: number; dailyLow: number; exhaustionPct: number; upperLevel: number; lowerLevel: number }>(
+  row: T,
+  price: number | null,
+): T {
+  if (price === null || !(row.atr > 0)) return row;
+  const high = Math.max(row.dailyHigh, price);
+  const low = Math.min(row.dailyLow, price);
+  if (high === row.dailyHigh && low === row.dailyLow) return row;
+  return { ...row, dailyHigh: high, dailyLow: low, exhaustionPct: ((high - low) / row.atr) * 100, upperLevel: low + row.atr, lowerLevel: high - row.atr };
+}

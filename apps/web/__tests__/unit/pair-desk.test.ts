@@ -122,3 +122,18 @@ describe("desk", () => {
     expect(atrPercentile(daily, 20)).not.toBeNull();
   });
 });
+
+import { liveAtr } from "@/features/instrument/lib/desk";
+
+describe("liveAtr", () => {
+  const row = { atr: 0.00664, dailyHigh: 1.07793, dailyLow: 1.073, exhaustionPct: 74.2, upperLevel: 1.07964, lowerLevel: 1.07129 };
+  it("stretches today's range to a price below the stored low", () => {
+    const r = liveAtr(row, 1.07066);
+    expect(r.dailyLow).toBe(1.07066);
+    expect(Math.round(r.exhaustionPct)).toBe(109);
+    expect(r.upperLevel).toBeCloseTo(1.0773, 5);
+  });
+  it("leaves the row alone when price is inside the range", () => {
+    expect(liveAtr(row, 1.075)).toBe(row);
+  });
+});

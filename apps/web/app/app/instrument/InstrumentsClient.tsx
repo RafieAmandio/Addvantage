@@ -10,6 +10,7 @@ import { instrumentHref } from "@/features/atr/components/FilterControls";
 import { fmtPrice, dayChange } from "@/features/dashboard/components/PriceStrip";
 import { useNow } from "@/features/dashboard/hooks/useLive";
 import { AssetLogo } from "@/features/instrument/components/AssetLogo";
+import { liveAtr } from "@/features/instrument/lib/desk";
 import { eventsFor, pairCurrencies, readConditions, type Level } from "@/features/instrument/lib/conditions";
 import type { CalendarEvent } from "@/features/calendar/types";
 
@@ -37,7 +38,8 @@ export default function InstrumentsClient({ events }: { events: CalendarEvent[] 
   const cards = useMemo(
     () =>
       FOREX_PAIRS.map((p) => {
-        const a = atr?.pairs.find((x) => x.symbol === p.symbol) ?? null;
+        const row = atr?.pairs.find((x) => x.symbol === p.symbol);
+        const a = row ? liveAtr(row, row.price) : null;
         const r = rsi?.pairs.find((x) => x.symbol === p.symbol)?.rsi1d ?? null;
         const read = readConditions({ now, events: eventsFor(events, pairCurrencies(p.symbol, p.group)), usedPct: a?.exhaustionPct ?? null, rsi1d: r });
         return { p, a, r, read };

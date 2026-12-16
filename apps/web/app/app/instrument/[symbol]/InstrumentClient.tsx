@@ -18,7 +18,7 @@ import { AssetLogo } from "@/features/instrument/components/AssetLogo";
 import { EventTimeline } from "@/features/instrument/components/EventTimeline";
 import { LevelLadder } from "@/features/instrument/components/LevelLadder";
 import { SizeCalculator } from "@/features/instrument/components/SizeCalculator";
-import { atrPercentile, keyLevels, pipSize, toFourHour, trend, type Trend } from "@/features/instrument/lib/desk";
+import { atrPercentile, keyLevels, liveAtr, pipSize, toFourHour, trend, type Trend } from "@/features/instrument/lib/desk";
 import { ATR_PERIOD } from "@tradevantage/shared";
 import { useNow } from "@/features/dashboard/hooks/useLive";
 import { useSeenNews } from "@/features/news/hooks/useSeenNews";
@@ -59,7 +59,7 @@ export default function InstrumentClient({
   label,
   group,
   rsi,
-  atr,
+  atr: atrRow,
   hourly,
   daily,
   news,
@@ -91,7 +91,8 @@ export default function InstrumentClient({
   const [tf, setTf] = useState<"1H" | "4H" | "1D">("4H");
   const now = useNow(60_000);
 
-  const last = hourly.at(-1)?.close ?? atr?.price ?? rsi?.price ?? null;
+  const last = hourly.at(-1)?.close ?? atrRow?.price ?? rsi?.price ?? null;
+  const atr = useMemo(() => (atrRow ? liveAtr(atrRow, last) : null), [atrRow, last]);
   const change = atr ? dayChange(atr) : null;
   const prev = daily.at(-2);
   const top = setups[0];
