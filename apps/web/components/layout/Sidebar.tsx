@@ -43,6 +43,7 @@ const nav: NavEntry[] = [
   { label: "Consultation", href: "/app/consult", group: "tools", icon: "consult", tagline: "Ask the desk about a setup, one to one." },
   { label: "Education", href: "/app/education", group: "tools", icon: "education", tagline: "Primers and video modules for the method." },
   { label: "Hashtags", href: "/app/tags", group: "tools", icon: "tags", tagline: "Every item filed by theme." },
+  { label: "Instruments", href: "/app/instrument", group: "tools-forex", icon: "instruments", tagline: "Every pair at a glance: price, range used, RSI and whether to act now." },
   { label: "RSI Heatmap", href: "/app/heatmap", group: "tools-forex", icon: "heatmap", tagline: "Overbought and oversold across pairs and timeframes." },
   { label: "ATR Levels", href: "/app/atr", group: "tools-forex", icon: "atr", tagline: "Daily range bands per instrument." },
   { label: "Macro", href: "/app/macro", group: "tools-forex", icon: "macro", tagline: "Central banks, rate gaps, yields and risk mood for FX." },
@@ -95,6 +96,7 @@ function NavIcon({ name, className }: { name: string; className?: string }) {
     case "journal": return <svg {...props}><rect x="3" y="2" width="10" height="12" rx="1" /><path d="M6 2v12M8.5 5.5h2.5M8.5 8h2.5" /></svg>;
     case "macro": return <svg {...props}><path d="M2 13h12" /><path d="M3 10l3-3 3 2 4-5" /><circle cx="13" cy="4" r="1" /></svg>;
     case "heatmap": return <svg {...props}><rect x="2" y="2" width="4" height="4" rx="0.5" /><rect x="6" y="6" width="4" height="4" rx="0.5" /><rect x="10" y="2" width="4" height="4" rx="0.5" /><rect x="2" y="10" width="4" height="4" rx="0.5" /><rect x="10" y="10" width="4" height="4" rx="0.5" /><circle cx="8" cy="12" r="1.5" /><circle cx="12" cy="8" r="1.5" /></svg>;
+    case "instruments": return <svg {...props}><path d="M4 2v12M12 3v10M8 5v6" /><rect x="2.5" y="5" width="3" height="5" rx="0.5" /><rect x="10.5" y="6" width="3" height="4" rx="0.5" /></svg>;
     case "atr": return <svg {...props}><path d="M2 4h12M2 8h8M2 12h10" strokeWidth="2" strokeLinecap="round" /></svg>;
     case "gap": return <svg {...props}><path d="M2 5h12M2 11h12" /><path d="M8 5V2M8 14v-3" strokeWidth="2" /><path d="M5 8h6" strokeDasharray="2 2" /></svg>;
     case "unlocks": return <svg {...props}><rect x="3" y="7" width="10" height="7" rx="1" /><path d="M6 7V5a2 2 0 013.4-1.4" /><path d="M8 10v1.5" /></svg>;
