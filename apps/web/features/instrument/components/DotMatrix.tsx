@@ -54,13 +54,13 @@ export function RsiMeter({ rsi }: { rsi: number | null }) {
 }
 
 // ponytail: fixed UTC session hours, ignores DST shifts of an hour; derive from tz rules if users notice.
-const SESSIONS = [
+export const SESSIONS = [
   { name: "New York", from: 12, to: 21 },
   { name: "London", from: 7, to: 16 },
   { name: "Asia", from: 0, to: 9 },
 ] as const;
 
-const openAt = (s: (typeof SESSIONS)[number], h: number) => h >= s.from && h < s.to;
+export const openAt = (s: (typeof SESSIONS)[number], h: number) => h >= s.from && h < s.to;
 
 /** Three rings of 24 hour-dots (UTC), outer New York, inner Asia. The current hour is white. */
 export function SessionRing({ now = new Date() }: { now?: Date }) {

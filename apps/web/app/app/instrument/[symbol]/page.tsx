@@ -11,9 +11,9 @@ import { dbPlanToTradingPlan } from "@/features/plan/lib/adapt";
 import { listBulletins } from "@/features/bulletin/queries/bulletins";
 import { listTimelineEvents } from "@/features/timeline/queries/timeline";
 import { timelineEventToCalendarEvent } from "@/features/calendar/lib/fromTimeline";
+import { eventsFor, pairCurrencies } from "@/features/instrument/lib/conditions";
 import type { NewsListItem } from "@/features/news/queries/news";
 import type { AtrPair } from "@/features/atr/types";
-import type { CalendarEvent } from "@/features/calendar/types";
 import type { Bar } from "@/features/chart/components/PriceChart";
 import { getMacro } from "@/features/macro/queries";
 import { pairLegs } from "@/features/macro/lib/macro";
@@ -28,7 +28,6 @@ const flat = (s: string) => s.replace("/", "").toUpperCase();
 const ALIAS: Record<string, string> = { GOLD: "XAUUSD", "GC1!": "XAUUSD", SILVER: "XAGUSD", "SI1!": "XAGUSD" };
 const same = (a: string, b: string) => (ALIAS[flat(a)] ?? flat(a)) === (ALIAS[flat(b)] ?? flat(b));
 
-const REGION: Record<string, CalendarEvent["region"]> = { USD: "US", EUR: "EU", GBP: "UK", JPY: "JP", CNY: "CN", IDR: "ID" };
 
 /** Group hourly bars into UTC days, for mock mode and when 1d bars are missing. */
 function toDaily(hourly: Bar[]): Bar[] {
@@ -61,15 +60,15 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
     apiGet<RsiDetail>(`/rsi/detail/${enc}`).catch(() => null),
     apiGet<AtrPair & { label: string }>(`/atr/detail/${enc}`).catch(() => null),
     listBars({ symbol: canonical, interval: "1h", from: new Date(now - 14 * 86_400_000), to: new Date(now) }),
-    listBars({ symbol: canonical, interval: "1d", from: new Date(now - 180 * 86_400_000), to: new Date(now) }),
+    listBars({ symbol: canonical, interval: "1d", from: new Date(now - 400 * 86_400_000), to: new Date(now) }),
     apiGet<NewsListItem[]>(`/news?affects=${encodeURIComponent(sym)}&limit=50`).catch(() => [] as NewsListItem[]),
     listPublishedPlans({ limit: 20 }),
     canSeeBulletin ? listBulletins() : Promise.resolve([]),
     listTimelineEvents({
       kinds: ["macro"],
-      from: new Date(now - 2 * 3600_000).toISOString(),
+      from: new Date(now - 7 * 86_400_000).toISOString(),
       to: new Date(now + 72 * 3600_000).toISOString(),
-      limit: 200,
+      limit: 500,
     }).catch(() => []),
     getMacro(),
   ]);
@@ -86,14 +85,15 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
     .map(dbPlanToTradingPlan)
     .flatMap((p) => p.setups.filter((s) => same(s.instrument, canonical)).map((s) => ({ ...s, planDate: p.date, horizon: p.horizon })));
 
-  // Metals and oil trade on US data; FX pairs on both legs.
-  const legs = pair?.group === "commodity" ? ["USD"] : [canonical.slice(0, 3), canonical.slice(-3)];
-  const regions = new Set(legs.map((c) => REGION[c]).filter(Boolean));
-  const calendar = macro
-    .map(timelineEventToCalendarEvent)
-    .filter((e) => e.impact !== "low" && regions.has(e.region) && new Date(e.ts).getTime() >= now - 2 * 3600_000)
+  const forPair = eventsFor(macro.map(timelineEventToCalendarEvent), pairCurrencies(canonical, pair?.group));
+  const calendar = forPair
+    .filter((e) => new Date(e.ts).getTime() >= now - 2 * 3600_000)
     .sort((a, b) => a.ts.localeCompare(b.ts))
     .slice(0, 6);
+  const recent = forPair
+    .filter((e) => new Date(e.ts).getTime() < now)
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .slice(0, 10);
 
   return (
     <InstrumentClient
@@ -108,6 +108,7 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
       setups={setups}
       bulletin={bulletins.find((b) => same(b.symbol, canonical)) ?? null}
       calendar={calendar}
+      recent={recent}
       macro={macroData}
       legs={rateLegs}
     />
