@@ -63,3 +63,46 @@ export function dailyCondition(daily: Bar[], atrPeriod: number, rsiPeriod = 14):
     return { time: b.time, rsi: rsi[i] ?? null, rangeUsedPct: prev ? ((b.high - b.low) / prev) * 100 : null };
   });
 }
+
+export interface Divergence {
+  kind: "bullish" | "bearish";
+  /** Earlier and later pivot: bar index, price at the pivot, RSI at the pivot. */
+  from: { i: number; price: number; rsi: number };
+  to: { i: number; price: number; rsi: number };
+}
+
+/**
+ * Regular RSI divergence, the way TradingView's built-in "RSI Divergence" finds it: pivots on RSI
+ * (5 bars each side), consecutive pivots 5 to 60 bars apart, and price at those bars disagreeing.
+ * Bearish: price higher high, RSI lower high. Bullish: price lower low, RSI higher low.
+ * A pivot needs 5 closed bars after it, so the newest divergence shows up 5 bars late.
+ */
+export function rsiDivergences(bars: Pick<Bar, "high" | "low" | "close">[], period = 14, look = 5, minGap = 5, maxGap = 60): Divergence[] {
+  const rsi = rsiSeries(bars.map((b) => b.close), period);
+  const pivot = (i: number, cmp: (a: number, b: number) => boolean) => {
+    const v = rsi[i];
+    if (v == null || i < look || i + look >= rsi.length) return false;
+    for (let k = i - look; k <= i + look; k++) if (k !== i && (rsi[k] == null || !cmp(v, rsi[k]!))) return false;
+    return true;
+  };
+  const out: Divergence[] = [];
+  let lastHigh = -1;
+  let lastLow = -1;
+  for (let i = 0; i < bars.length; i++) {
+    if (pivot(i, (a, b) => a >= b)) {
+      const j = lastHigh;
+      if (j >= 0 && i - j >= minGap && i - j <= maxGap && bars[i]!.high > bars[j]!.high && rsi[i]! < rsi[j]!) {
+        out.push({ kind: "bearish", from: { i: j, price: bars[j]!.high, rsi: rsi[j]! }, to: { i, price: bars[i]!.high, rsi: rsi[i]! } });
+      }
+      lastHigh = i;
+    }
+    if (pivot(i, (a, b) => a <= b)) {
+      const j = lastLow;
+      if (j >= 0 && i - j >= minGap && i - j <= maxGap && bars[i]!.low < bars[j]!.low && rsi[i]! > rsi[j]!) {
+        out.push({ kind: "bullish", from: { i: j, price: bars[j]!.low, rsi: rsi[j]! }, to: { i, price: bars[i]!.low, rsi: rsi[i]! } });
+      }
+      lastLow = i;
+    }
+  }
+  return out;
+}

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import {
   CandlestickSeries,
   ColorType,
+  LineSeries,
   LineStyle,
   createChart,
   createSeriesMarkers,
@@ -11,6 +12,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import type { Bar } from "@/features/chart/components/PriceChart";
+import { rsiDivergences, rsiSeries } from "@/features/instrument/lib/indicators";
 
 export interface ChartLevel {
   price: number;
@@ -34,7 +36,12 @@ const LEVEL_STYLE: Record<ChartLevel["kind"], { color: string; style: LineStyle 
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000) as UTCTimestamp;
 
-/** Candles with the desk's levels drawn on: plan, ATR band, previous day high/low, news and macro pins. */
+const DIV_COLOR = { bullish: "#00DD94", bearish: "#FF454D" } as const;
+
+/**
+ * Candles with the desk's levels drawn on (plan, ATR band, previous day high/low, news and macro pins),
+ * and an RSI 14 pane under them. RSI divergences are joined pivot to pivot on both panes.
+ */
 export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Bar[]; levels: ChartLevel[]; pins: ChartPin[]; height?: number }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -96,9 +103,26 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
         }))
         .sort((a, b) => a.time - b.time),
     );
+
+    // RSI pane, with 70/50/30 guides.
+    const closes = bars.map((b) => b.close);
+    const rsi = rsiSeries(closes);
+    const rsiLine = chart.addSeries(LineSeries, { color: "#FFD400", lineWidth: 1, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: "price", precision: 1, minMove: 0.1 }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 10, maxValue: 90 } }) }, 1);
+    rsiLine.setData(rsi.flatMap((v, i) => (v == null ? [] : [{ time: times[i]!, value: v }])));
+    for (const [v, a] of [[70, 0.35], [50, 0.15], [30, 0.35]] as const) {
+      rsiLine.createPriceLine({ price: v, color: `rgba(255,255,255,${a})`, lineStyle: LineStyle.Dashed, lineWidth: 1, axisLabelVisible: false, title: "" });
+    }
+    chart.panes()[1]?.setHeight(Math.round(height * 0.26));
+
+    // Divergences: one short segment per pane, pivot to pivot.
+    for (const d of rsiDivergences(bars)) {
+      const opts = { color: DIV_COLOR[d.kind], lineWidth: 2 as const, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null };
+      chart.addSeries(LineSeries, opts, 0).setData([{ time: times[d.from.i]!, value: d.from.price }, { time: times[d.to.i]!, value: d.to.price }]);
+      chart.addSeries(LineSeries, opts, 1).setData([{ time: times[d.from.i]!, value: d.from.rsi }, { time: times[d.to.i]!, value: d.to.rsi }]);
+    }
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [bars, levels, pins]);
+  }, [bars, levels, pins, height]);
 
   if (bars.length === 0) {
     return (
