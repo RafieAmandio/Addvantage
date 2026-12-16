@@ -112,22 +112,23 @@ export function InstrumentChart({ bars, levels, pins, height = 460 }: { bars: Ba
     }
     chart.panes()[1]?.setHeight(Math.round(height * 0.26));
 
-    // Peaks and dips: the same number on the RSI pivot and on its candle, so they can be matched.
-    // Pivots that form a divergence take its colour; the rest stay grey.
-    const divs = rsiDivergences(bars);
-    const divColor = new Map<number, string>();
-    for (const d of divs) for (const p of [d.from, d.to]) divColor.set(p.i, DIV_COLOR[d.kind]);
+    // Only the pivots that matter: the last 5 divergences (both ends numbered alike on price and RSI)
+    // and the latest peak and dip in grey, which the next divergence would be measured from.
+    const divs = rsiDivergences(bars).slice(-5);
     const piv = rsiPivots(rsi);
-    const all = [...piv.highs.map((i) => ({ i, high: true })), ...piv.lows.map((i) => ({ i, high: false }))].sort((a, b) => a.i - b.i);
-    const mark = (i: number, high: boolean, n: number) => ({
+    const mark = (i: number, high: boolean, color: string, text: string) => ({
       time: times[i]!,
       position: high ? ("aboveBar" as const) : ("belowBar" as const),
       shape: high ? ("arrowDown" as const) : ("arrowUp" as const),
-      color: divColor.get(i) ?? "rgba(255,255,255,.45)",
-      text: String(n),
+      color,
+      text,
       size: 0.5,
     });
-    const pivotMarks = all.map((p, n) => mark(p.i, p.high, n + 1));
+    const used = new Set(divs.flatMap((d) => [d.from.i, d.to.i]));
+    const pivotMarks = [
+      ...divs.flatMap((d, n) => [d.from, d.to].map((p) => mark(p.i, d.kind === "bearish", DIV_COLOR[d.kind], String(n + 1)))),
+      ...[piv.highs.at(-1), piv.lows.at(-1)].flatMap((i, k) => (i == null || used.has(i) ? [] : [mark(i, k === 0, "rgba(255,255,255,.45)", "")])),
+    ].sort((a, b) => a.time - b.time);
     createSeriesMarkers(series, [...pinMarkers, ...pivotMarks].sort((a, b) => a.time - b.time));
     createSeriesMarkers(rsiLine, pivotMarks);
 
