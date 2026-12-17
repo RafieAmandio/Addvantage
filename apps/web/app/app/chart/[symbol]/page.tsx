@@ -9,10 +9,7 @@ export function generateMetadata({
 }): Metadata {
   return { title: `${params.symbol.toUpperCase()} Chart` };
 }
-import {
-  type Bar as ChartBar,
-  type ChartMarker,
-} from "@/features/chart/components/PriceChart";
+import type { ChartMarker } from "@/features/chart/components/PriceChart";
 import { ChartInteractive } from "@/features/chart/components/ChartInteractive";
 import { SymbolNav } from "@/features/chart/components/SymbolNav";
 import { SymbolSearch } from "@/features/chart/components/SymbolSearch";
@@ -22,7 +19,6 @@ import {
   type ChartInterval,
 } from "@/features/chart/components/IntervalPicker";
 import { toChartBars } from "@/features/chart/lib/bars";
-import { generateMockBars } from "@/features/chart/mock";
 import { listBars } from "@/features/chart/queries/bars";
 import {
   routeSymbolToCanonical,
@@ -83,9 +79,7 @@ export default async function ChartPage({
     }),
   ]);
 
-  const chartBars = toChartBars(realBars);
-  const usingMock = chartBars.length === 0;
-  const bars: ChartBar[] = usingMock ? generateMockBars(symbol) : chartBars;
+  const bars = toChartBars(realBars);
 
   const markers: ChartMarker[] = events.map((e) => ({
     id: e.id,
@@ -102,11 +96,7 @@ export default async function ChartPage({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Panel
         title={<span className="font-num text-[28px] font-semibold leading-8">{symbol}</span>}
-        sub={
-          usingMock
-            ? `Sample bars, nothing stored for ${symbol} yet · ${events.length} events`
-            : `${interval} candles · ${bars.length} bars · ${events.length} events`
-        }
+        sub={`${interval} candles · ${bars.length} bars · ${events.length} events`}
         action={<SymbolSearch symbols={SUPPORTED_SYMBOLS} current={symbol} />}
       >
         <ChartInteractive

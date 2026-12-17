@@ -19,6 +19,8 @@ const TICKERS: Record<string, string> = {
   FCHI: "^FCHI",
   DAX: "^GDAXI",
   STOXX50E: "^STOXX50E",
+  "BTC/USD": "BTC-USD",
+  "ETH/USD": "ETH-USD",
 };
 
 /** Yahoo ticker for a canonical symbol, or null when Yahoo has none (e.g. XAU/EUR). */

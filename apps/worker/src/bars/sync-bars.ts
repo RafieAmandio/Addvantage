@@ -16,7 +16,10 @@ const PAID_ONLY = new Set(["HG1", "WTI/USD"]);
 // ponytail: silver 404s on the TwelveData free plan, so it uses Yahoo SI=F futures; move it here on a paid plan.
 const SPOT_METALS = new Set(["XAU/USD"]);
 
-/** Daily candles never fall on a weekend: Yahoo quotes FX past Friday's close and TwelveData prints Sat/Sun gold. */
+/** Trades every day. Chart-only: not in FOREX_PAIRS, so the RSI/ATR/gap radars skip these. */
+export const CRYPTO_SYMBOLS = ["BTC/USD", "ETH/USD"];
+
+/** Except crypto, daily candles never fall on a weekend: Yahoo quotes FX past Friday's close and TwelveData prints Sat/Sun gold. */
 const weekdaysOnly = (a: BarsAdapter): BarsAdapter => ({
   code: a.code,
   fetchBars: async (input) => {
@@ -27,15 +30,18 @@ const weekdaysOnly = (a: BarsAdapter): BarsAdapter => ({
 
 /** The bars adapter for one symbol: spot gold on TwelveData when possible, the rest on BARS_PROVIDER. */
 export function adapterFor(symbol: string): BarsAdapter {
+  if (CRYPTO_SYMBOLS.includes(symbol)) return getBarsAdapter(config.BARS_PROVIDER);
   if (SPOT_METALS.has(symbol) && config.MARKET_DATA_API_KEY) return weekdaysOnly(getBarsAdapter("twelvedata"));
   return weekdaysOnly(getBarsAdapter(config.BARS_PROVIDER));
 }
 
-/** Every pair the configured provider can serve (Yahoo: all but XAU/EUR; TwelveData free: 13 pairs). */
-export const BAR_SYMBOLS =
-  config.BARS_PROVIDER === "yahoo"
+/** Every symbol the configured provider can serve (Yahoo: all but XAU/EUR; TwelveData free: 13 pairs), plus crypto. */
+export const BAR_SYMBOLS = [
+  ...(config.BARS_PROVIDER === "yahoo"
     ? FOREX_PAIRS.map((p) => p.symbol).filter((s) => toYahoo(s))
-    : FOREX_PAIRS.filter((p) => p.group !== "index" && p.tier !== "thirdliner" && !PAID_ONLY.has(p.symbol)).map((p) => p.symbol);
+    : FOREX_PAIRS.filter((p) => p.group !== "index" && p.tier !== "thirdliner" && !PAID_ONLY.has(p.symbol)).map((p) => p.symbol)),
+  ...CRYPTO_SYMBOLS,
+];
 
 /** Pause after a call: TwelveData's free plan needs ~8s, Yahoo is fine with a short gap. */
 export const pauseAfter = (adapter: BarsAdapter) => (adapter.code === "twelvedata" ? config.RSI_REFRESH_DELAY_MS : 400);

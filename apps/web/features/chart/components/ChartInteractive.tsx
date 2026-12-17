@@ -53,13 +53,19 @@ export function ChartInteractive({
           <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">{toolbar}</div>
           <AddPinButton symbol={symbol} />
         </div>
-        <PriceChart
-          bars={bars}
-          seriesType={seriesType}
-          height={height}
-          markers={markers}
-          onMarkerClick={handleMarkerClick}
-        />
+        {bars.length === 0 ? (
+          <div className="flex items-center justify-center text-[14px] text-white/40" style={{ height }}>
+            No candles available for {symbol} right now.
+          </div>
+        ) : (
+          <PriceChart
+            bars={bars}
+            seriesType={seriesType}
+            height={height}
+            markers={markers}
+            onMarkerClick={handleMarkerClick}
+          />
+        )}
       </div>
       <EventDrawer event={selectedEvent} onClose={handleClose} />
     </>
