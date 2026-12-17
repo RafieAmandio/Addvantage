@@ -23,7 +23,7 @@ interface ListBarsInput {
 
 // Mock mode only: real candles from Yahoo so the method tools read real structure, not noise. Hourly bars refresh
 // every minute so the home desk's price refresh has something new to show.
-const YAHOO: Record<string, string> = { "XAU/USD": "GC=F", "XAG/USD": "SI=F", "WTI/USD": "CL=F", HG1: "HG=F", SPX: "^GSPC", NDX: "^NDX", DJI: "^DJI", DXY: "DX-Y.NYB", FTSE: "^FTSE", FCHI: "^FCHI", DAX: "^GDAXI", STOXX50E: "^STOXX50E" };
+const YAHOO: Record<string, string> = { "XAU/USD": "GC=F", "XAG/USD": "SI=F", "WTI/USD": "CL=F", HG1: "HG=F", SPX: "^GSPC", NDX: "^NDX", DJI: "^DJI", DXY: "DX-Y.NYB", FTSE: "^FTSE", FCHI: "^FCHI", DAX: "^GDAXI", STOXX50E: "^STOXX50E", "BTC/USD": "BTC-USD", "ETH/USD": "ETH-USD" };
 
 async function yahooBars({ symbol, interval, from }: ListBarsInput): Promise<Bar[]> {
   const ticker = YAHOO[symbol] ?? (/^[A-Z]{3}\/[A-Z]{3}$/.test(symbol) ? `${symbol.replace("/", "")}=X` : null);

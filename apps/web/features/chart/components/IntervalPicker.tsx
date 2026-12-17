@@ -1,6 +1,7 @@
 import { SegmentedNav } from "@/components/ui/SegmentedNav";
 
-const CHART_INTERVALS = ["1m", "5m", "1h", "1d"] as const;
+/** The intervals the worker syncs (bars-sync). */
+const CHART_INTERVALS = ["1h", "1d"] as const;
 export type ChartInterval = (typeof CHART_INTERVALS)[number];
 
 export function isChartInterval(v: string): v is ChartInterval {

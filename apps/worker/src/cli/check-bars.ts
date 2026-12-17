@@ -1,7 +1,7 @@
 // Read-only check of the candle feed: fetches every BAR_SYMBOL at 1h and 1d and asserts the bars are usable.
 // No database writes. Run: ./node_modules/.bin/tsx src/cli/check-bars.ts
 import assert from "node:assert/strict";
-import { BAR_SYMBOLS, adapterFor, pauseAfter } from "../bars/sync-bars";
+import { BAR_SYMBOLS, CRYPTO_SYMBOLS, adapterFor, pauseAfter } from "../bars/sync-bars";
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function main() {
@@ -22,9 +22,10 @@ async function main() {
           // Yahoo's raw daily FX bars close where they open; real days have bodies.
           const body = bars.reduce((s, b) => s + Math.abs(b.close - b.open) / Math.max(b.high - b.low, 1e-9), 0) / bars.length;
           assert.ok(body > 0.25, `fake dojis, mean body/range ${body.toFixed(2)}`);
-          // The FX day rolls at 17:00 New York, so there is no Saturday and no Sunday stub.
+          // The FX day rolls at 17:00 New York, so there is no Saturday and no Sunday stub. Crypto trades both days.
           const weekend = bars.filter((b) => [0, 6].includes(new Date(b.ts).getUTCDay())).map((b) => b.ts.slice(0, 10));
-          assert.ok(weekend.length === 0, `weekend candles ${weekend.join(",")}`);
+          if (CRYPTO_SYMBOLS.includes(symbol)) assert.ok(weekend.length > 20, `only ${weekend.length} weekend candles`);
+          else assert.ok(weekend.length === 0, `weekend candles ${weekend.join(",")}`);
         }
         const last = bars.at(-1)!;
         assert.ok(to.getTime() - new Date(last.ts).getTime() < (interval === "1h" ? 4 : 5) * 86_400_000, `stale, last ${last.ts}`);
