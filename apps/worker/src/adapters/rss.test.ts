@@ -29,6 +29,9 @@ const feed = (code: string) => FEEDS.find((f) => f.code === code)!;
 
 test("feed filters keep policy and FX items, drop the noise", () => {
   assert.ok(FX_RELEVANT.test("Gold slips as US Dollar hits 21-month high"));
+  assert.ok(feed("FXE").keep(item("U.S. Dollar Retreats As Traders Focus On BoE, ECB Decisions")));
+  assert.ok(!feed("FXE").keep(item("Quantum Stocks IONQ and RGTI Trigger Breakouts")));
+  assert.ok(feed("FXE").headlineOnly);
   assert.ok(!FX_RELEVANT.test("Google Cloud dedicated enters transition phase"));
   assert.ok(feed("ECB").keep(item("Monetary policy decisions")));
   assert.ok(!feed("ECB").keep(item("ECB selects design for new euro banknotes")));

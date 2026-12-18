@@ -31,6 +31,8 @@ interface FeedConfig {
   /** Pairs this source always moves; overrides the LLM's affects (exact tags the pair pages match). */
   affects?: string[];
   title?: (t: string) => string;
+  /** The feed's description is junk (FXEmpire puts the section name there): send the headline alone. */
+  headlineOnly?: boolean;
 }
 
 /** Words that make a wire headline matter for FX, metals or rates. */
@@ -92,12 +94,15 @@ export const FEEDS: FeedConfig[] = [
     affects: ["USDCAD", "CADJPY"],
   },
   {
-    code: "FXS",
-    name: "FXStreet — News",
-    url: "https://www.fxstreet.com/rss/news",
+    // Replaces FXStreet, which refuses requests from servers (403). Article pages render in the
+    // browser, so the headline is all the worker can read, as with FinancialJuice.
+    code: "FXE",
+    name: "FXEmpire Forecasts",
+    url: "https://www.fxempire.com/api/v1/en/articles/rss/forecasts",
     keep: (i) => FX_RELEVANT.test(i.title),
     cap: 3,
     maxAgeHours: 6,
+    headlineOnly: true,
   },
   {
     code: "ILV",
@@ -177,7 +182,7 @@ export class RssAdapter implements SourceAdapter {
     const out: Candidate[] = [];
     for (const i of kept) {
       const title = f.title ? f.title(i.title) : i.title;
-      let body = i.description;
+      let body = f.headlineOnly ? "" : i.description;
       if (f.fetchPage && i.link && !/\.(pdf|xlsx?|csv|zip)$/i.test(i.link)) {
         try {
           body = pageText(await fetchText(i.link, { retries: 1 })) || body;
