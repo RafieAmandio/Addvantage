@@ -62,6 +62,8 @@ export async function upsertBars(symbol: string, interval: Interval, bars: Bar[]
       low     = EXCLUDED.low,
       close   = EXCLUDED.close,
       volume  = EXCLUDED.volume
+    WHERE (instrument_bars.open, instrument_bars.high, instrument_bars.low, instrument_bars.close, instrument_bars.volume)
+      IS DISTINCT FROM (EXCLUDED.open, EXCLUDED.high, EXCLUDED.low, EXCLUDED.close, EXCLUDED.volume)
   `;
 }
 
