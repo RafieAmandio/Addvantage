@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { NotFoundError, ForbiddenError } from "@/core/errors/index.js";
 import type { PaginationOpts } from "@/core/utils/pagination.js";
+import { memo } from "@/core/utils/memo.js";
 import { newsRepository, type AdminFilterOpts } from "./news.repository.js";
 
 function contentHash(parts: (string | null | undefined)[]): string {
@@ -14,14 +15,18 @@ function contentHash(parts: (string | null | undefined)[]): string {
 export const newsService = {
   async listApproved(opts: PaginationOpts & { affects?: string }) {
     const [content, total] = await Promise.all([
-      newsRepository.findApproved(opts),
-      newsRepository.countApproved(opts.affects),
+      memo(`news:approved:${JSON.stringify([opts.skip, opts.limit, opts.affects])}`, 60_000, () =>
+        newsRepository.findApproved(opts),
+      ),
+      memo(`news:approvedCount:${JSON.stringify(opts.affects)}`, 60_000, () =>
+        newsRepository.countApproved(opts.affects),
+      ),
     ]);
     return { content, total, page: opts.page, limit: opts.limit };
   },
 
   async getApproved(id: string) {
-    const item = await newsRepository.findApprovedById(id);
+    const item = await memo(`news:approvedById:${id}`, 60_000, () => newsRepository.findApprovedById(id));
     if (!item) throw new NotFoundError("News item not found");
     return item;
   },

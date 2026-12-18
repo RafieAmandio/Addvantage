@@ -1,5 +1,6 @@
 import { canOpenRoute } from "@tradevantage/shared";
 import { ForbiddenError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { upgradeRadarRepository } from "./upgrade-radar.repository.js";
 
 const HORIZON_DAYS = 90;
@@ -17,14 +18,17 @@ export const upgradeRadarService = {
   async getUpcoming(userId: string) {
     await assertVipAccess(userId);
 
-    const horizon = new Date(Date.now() + HORIZON_DAYS * 86400 * 1000);
+    const now = Date.now();
+    const horizon = new Date(now + HORIZON_DAYS * 86400 * 1000);
+    const since = new Date(now - 86400 * 1000);
     const [rows, meta] = await Promise.all([
-      upgradeRadarRepository.listUpcoming(),
-      upgradeRadarRepository.getMeta(),
+      memo("upgrade-radar:upcoming", 60_000, () => upgradeRadarRepository.listUpcoming()),
+      memo("upgrade-radar:meta", 60_000, () => upgradeRadarRepository.getMeta()),
     ]);
 
     const events = rows
-      .filter((r) => r.dateStart <= horizon)
+      // Rows may be up to a minute old; keep the repository's 1-day lookback exact.
+      .filter((r) => r.dateStart >= since && r.dateStart <= horizon)
       .map((r) => ({
         id: r.eventId.toString(),
         geckoId: r.coinGeckoId,

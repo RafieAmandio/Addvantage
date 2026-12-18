@@ -1,4 +1,8 @@
-import { vi } from "vitest";
+import { beforeEach, vi } from "vitest";
+import { clearMemo } from "@/core/utils/memo.js";
+
+// The read cache is process-wide: start every test cold so mocked DB results are used.
+beforeEach(() => clearMemo());
 
 vi.mock("@/config/env.js", () => ({
   env: {

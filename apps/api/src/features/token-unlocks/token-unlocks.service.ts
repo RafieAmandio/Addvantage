@@ -1,5 +1,6 @@
 import { canOpenRoute } from "@tradevantage/shared";
 import { ForbiddenError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { tokenUnlocksRepository } from "./token-unlocks.repository.js";
 
 // Display thresholds. The worker stores a wider band (>= 2% of circulating
@@ -20,14 +21,16 @@ export const tokenUnlocksService = {
   async getUpcoming(userId: string) {
     await assertVipAccess(userId);
 
-    const horizon = new Date(Date.now() + HORIZON_DAYS * 86400 * 1000);
+    const now = new Date();
+    const horizon = new Date(now.getTime() + HORIZON_DAYS * 86400 * 1000);
     const [rows, meta] = await Promise.all([
-      tokenUnlocksRepository.listUpcoming(),
-      tokenUnlocksRepository.getMeta(),
+      memo("token-unlocks:upcoming", 60_000, () => tokenUnlocksRepository.listUpcoming()),
+      memo("token-unlocks:meta", 60_000, () => tokenUnlocksRepository.getMeta()),
     ]);
 
     const events = rows
-      .filter((r) => Number(r.pctSupply) > MIN_PCT_SUPPLY && r.unlockAt <= horizon)
+      // Rows may be up to a minute old, so drop unlocks that passed since the query.
+      .filter((r) => r.unlockAt >= now && Number(r.pctSupply) > MIN_PCT_SUPPLY && r.unlockAt <= horizon)
       .map((r) => ({
         geckoId: r.geckoId,
         unlockAt: r.unlockAt.toISOString(),

@@ -1,4 +1,5 @@
 import { ForbiddenError, NotFoundError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { videosRepository } from "./videos.repository.js";
 import type { VideoCreateInput, VideoUpdateInput } from "./videos.validation.js";
 
@@ -23,12 +24,13 @@ async function assertVipAccess(userId: string) {
 export const videosService = {
   async listPublished(userId: string, limit?: number) {
     await assertVipAccess(userId);
-    return videosRepository.listPublished(limit ?? DEFAULT_LIMIT);
+    const n = limit ?? DEFAULT_LIMIT;
+    return memo(`videos:list:${String(n)}`, 60_000, () => videosRepository.listPublished(n));
   },
 
   async getBySlug(userId: string, slug: string) {
     await assertVipAccess(userId);
-    const video = await videosRepository.findPublishedBySlug(slug);
+    const video = await memo(`videos:slug:${slug}`, 60_000, () => videosRepository.findPublishedBySlug(slug));
     if (!video || !video.published) throw new NotFoundError("Video not found");
     const { published: _, ...rest } = video;
     return rest;

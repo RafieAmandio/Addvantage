@@ -1,4 +1,5 @@
 import { ForbiddenError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { reportsRepository } from "./reports.repository.js";
 
 const DEFAULT_LIMIT = 100;
@@ -13,6 +14,6 @@ export const reportsService = {
       throw new ForbiddenError("VIP access required");
     }
     const take = limit && Number.isInteger(limit) && limit > 0 ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
-    return reportsRepository.listPublished(take);
+    return memo(`reports:list:${take}`, 60_000, () => reportsRepository.listPublished(take));
   },
 };

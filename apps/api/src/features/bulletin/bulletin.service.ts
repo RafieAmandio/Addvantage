@@ -6,6 +6,7 @@ import {
   type BulletinLevelInput,
   type BulletinIngestInput,
 } from "@tradevantage/shared/schema";
+import { memo } from "@/core/utils/memo.js";
 import { bulletinRepository, bulletinAccess } from "./bulletin.repository.js";
 
 const TF_ORDER = new Map<string, number>(BULLETIN_TIMEFRAMES.map((t, i) => [t, i]));
@@ -25,8 +26,8 @@ export const bulletinService = {
     if (!profile || (profile.tier !== "vip" && !profile.isAdmin)) {
       throw new ForbiddenError("VIP access required");
     }
-    const rows = await bulletinRepository.list();
-    return rows.map(ordered);
+    // ordered() sorts in place, so it runs once inside memo on fresh rows, never on a cached value.
+    return memo("bulletin:list", 60_000, async () => (await bulletinRepository.list()).map(ordered));
   },
 
   async getById(id: string) {
