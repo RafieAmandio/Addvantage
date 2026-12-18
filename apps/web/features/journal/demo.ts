@@ -3,9 +3,10 @@
  * so dates stay recent whenever it is seeded and MAE/MFE read the same bars the review loads.
  * Each spec picks the side (and, if needed, a later bar) whose real path gives the wanted result.
  */
+import { contractSize, exnessRiskPct, plainSymbol } from "@tradevantage/shared/exness";
 import type { Candle } from "@tradevantage/shared";
 import { journalBars } from "./actions";
-import { MAX_RISK, riskTier, wibDate, wibHour, wibWeekday, type Setup, type Trade } from "./lib/journal";
+import { MAX_RISK, importedRisk, riskTier, wibDate, wibHour, wibWeekday, type Setup, type Trade } from "./lib/journal";
 
 type Want = "win" | "loss" | "early" | "bigloss" | "open";
 interface Spec {
@@ -141,4 +142,129 @@ export async function seedDemoTrades(): Promise<Trade[]> {
     prevClose = Date.parse(t.closedAt ?? t.openedAt);
   });
   return out.reverse();
+}
+
+// ── BingX import (demo) ─────────────────────────────────────────────
+
+/** [days ago, WIB hour, market, side, entry, exit, size, hours held, stop already added] */
+type BxSpec = [number, number, string, "buy" | "sell", number, number, number, number, number?];
+const BX: BxSpec[] = [
+  [27, 15, "BTC/USDT", "buy", 96412.3, 97890.1, 0.05, 9],
+  [26, 21, "ETH/USDT", "sell", 3712.45, 3654.2, 1.2, 5],
+  [25, 9, "SOL/USDT", "buy", 187.62, 183.11, 20, 14],
+  [24, 20, "BTC/USDT", "sell", 98120.5, 98884.7, 0.08, 3, 98950.5],
+  [22, 14, "XRP/USDT", "buy", 2.3418, 2.4102, 2500, 22],
+  [21, 16, "DOGE/USDT", "buy", 0.21374, 0.20611, 18000, 6],
+  [20, 22, "ETH/USDT", "buy", 3598.7, 3671.35, 1.5, 11],
+  [18, 15, "BNB/USDT", "sell", 702.4, 688.15, 4, 7],
+  [17, 10, "BTC/USDT", "buy", 97350.0, 96720.4, 0.25, 4, 96510.0],
+  [16, 20, "SOL/USDT", "sell", 192.04, 186.77, 25, 16],
+  [14, 14, "LINK/USDT", "buy", 19.874, 20.612, 150, 26],
+  [13, 21, "BTC/USDT", "buy", 99015.2, 98310.6, 0.06, 2],
+  [12, 15, "ETH/USDT", "sell", 3755.1, 3790.85, 1, 8],
+  [10, 9, "XRP/USDT", "sell", 2.4587, 2.3974, 3000, 19],
+  [9, 20, "SOL/USDT", "buy", 181.35, 189.92, 18, 30],
+  [7, 15, "BTC/USDT", "sell", 101240.8, 100155.3, 0.07, 12],
+  [6, 21, "DOGE/USDT", "sell", 0.22918, 0.23347, 15000, 4],
+  [4, 14, "ETH/USDT", "buy", 3810.2, 3888.45, 1.3, 18],
+  [3, 10, "BTC/USDT", "buy", 102118.4, 101402.9, 0.25, 6],
+  [1, 20, "SOL/USDT", "buy", 196.48, 201.15, 22, 9],
+];
+
+/**
+ * About 20 closed trades as a BingX sync would land them: exchange prices, size, PnL and fees, no stop.
+ * Two already carry a stop the member added; one of those risked more than 2%.
+ */
+export function bingxDemoTrades(equity: number, now = Date.now()): Trade[] {
+  const day0 = Date.UTC(new Date(now + WIB).getUTCFullYear(), new Date(now + WIB).getUTCMonth(), new Date(now + WIB).getUTCDate()) - WIB;
+  return BX.flatMap(([d, h, symbol, side, entry, exit, size, held, stop], i) => {
+    const opened = day0 - d * 24 * H + h * H + 7 * 60_000 + i * 60_000;
+    const closed = opened + held * H;
+    if (closed > now) return [];
+    const dir = side === "buy" ? 1 : -1;
+    const fees = Number(((entry + exit) * size * 0.0005).toFixed(4));
+    const at = new Date(opened).toISOString();
+    return [{
+      id: `bx-${i}`,
+      symbol,
+      side,
+      setup: stop ? "sfp" : "other",
+      timeframe: "other",
+      status: "closed",
+      entry,
+      stop: stop ?? null,
+      target: null,
+      exit,
+      size,
+      riskPct: stop ? importedRisk(size, entry, stop, equity) : null,
+      openedAt: at,
+      closedAt: new Date(closed).toISOString(),
+      followedPlan: stop ? i !== 8 : null,
+      mistakes: i === 8 ? ["wrong size"] : [],
+      notes: "",
+      screenshotUrl: null,
+      createdAt: at,
+      updatedAt: new Date(closed).toISOString(),
+      source: "bingx",
+      externalId: `18${String(4170000000000000 + i * 7919)}`,
+      pnl: Number(((exit - entry) * dir * size - fees).toFixed(4)),
+      fees,
+    } satisfies Trade];
+  });
+}
+
+// ── Exness import (demo) ────────────────────────────────────────────
+
+/** [days ago, WIB hour, symbol as MT5 prints it, side, entry, exit, lots, hours held, stop on the position] */
+type ExSpec = [number, number, string, "buy" | "sell", number, number, number, number, number | null];
+const EX: ExSpec[] = [
+  [19, 15, "XAUUSDm", "buy", 4188.415, 4203.92, 0.1, 6, 4176.415],
+  [16, 20, "EURUSDm", "sell", 1.09182, 1.08911, 0.5, 9, 1.09382],
+  [13, 14, "XAUUSDm", "sell", 4231.06, 4246.55, 0.2, 3, 4243.06],
+  [11, 21, "GBPUSDm", "buy", 1.27455, 1.27801, 0.4, 12, null],
+  [8, 15, "USDJPYm", "sell", 155.842, 155.117, 0.6, 18, 156.242],
+  [5, 20, "XAUUSDm", "buy", 4199.87, 4180.36, 0.15, 2, 4186.87],
+  [2, 14, "EURUSDm", "buy", 1.08422, 1.08761, 0.8, 7, 1.08222],
+];
+
+/** Closed positions as an MT5 report upload lands them: lots, the stop set on the platform, net profit. One risked over 2%. */
+export function exnessDemoTrades(equity: number, now = Date.now()): Trade[] {
+  const day0 = Date.UTC(new Date(now + WIB).getUTCFullYear(), new Date(now + WIB).getUTCMonth(), new Date(now + WIB).getUTCDate()) - WIB;
+  return EX.flatMap(([d, h, raw, side, entry, exit, lots, held, stop], i) => {
+    const opened = day0 - d * 24 * H + h * H + 3 * 60_000 + i * 60_000;
+    const closed = opened + held * H;
+    if (closed > now) return [];
+    const symbol = plainSymbol(raw);
+    const units = contractSize(raw) ?? 0;
+    const move = (exit - entry) * (side === "buy" ? 1 : -1) * lots * units;
+    const gross = symbol.startsWith("USD") ? move / exit : move;
+    const fees = Number((lots * 7).toFixed(2));
+    const at = new Date(opened).toISOString();
+    return [{
+      id: `ex-${i}`,
+      symbol,
+      side,
+      setup: "other",
+      timeframe: "other",
+      status: "closed",
+      entry,
+      stop,
+      target: null,
+      exit,
+      size: lots,
+      riskPct: stop === null ? null : exnessRiskPct(raw, lots, entry, stop, equity),
+      openedAt: at,
+      closedAt: new Date(closed).toISOString(),
+      followedPlan: null,
+      mistakes: [],
+      notes: "",
+      screenshotUrl: null,
+      createdAt: at,
+      updatedAt: new Date(closed).toISOString(),
+      source: "exness",
+      externalId: String(512_000_400 + i * 37),
+      pnl: Number((gross - fees).toFixed(2)),
+      fees,
+    } satisfies Trade];
+  });
 }

@@ -38,6 +38,7 @@ model Profile {
   journalTrades     JournalTrade[]
   dailyPlans        DailyPlan[]
   traderSettings    TraderSettings?
+  exchangeConnections ExchangeConnection[]
 
   @@map("profiles")
 }
@@ -686,11 +687,21 @@ model JournalTrade {
   timeframe     String    @default("1H")
   status        String    @default("planned")
   entry         Decimal   @db.Decimal
-  stop          Decimal   @db.Decimal
+  /// Null only on imported trades: the exchange does not know the member's stop.
+  stop          Decimal?  @db.Decimal
   target        Decimal?  @db.Decimal
   exit          Decimal?  @db.Decimal
   size          Decimal?  @db.Decimal
-  riskPct       Decimal   @map("risk_pct") @db.Decimal
+  /// Null = unknown risk (imported, no stop yet). Never read as zero.
+  riskPct       Decimal?  @map("risk_pct") @db.Decimal
+  /// manual | bingx
+  source        String    @default("manual")
+  /// Exchange position id (perp) or spot:<first buy order id>. Null for manual trades.
+  externalId    String?   @map("external_id")
+  /// Net realised PnL in the quote asset, as the exchange reports it.
+  pnl           Decimal?  @db.Decimal
+  /// Commission plus funding paid, positive = cost.
+  fees          Decimal?  @db.Decimal
   openedAt      DateTime  @default(now()) @map("opened_at") @db.Timestamptz(6)
   closedAt      DateTime? @map("closed_at") @db.Timestamptz(6)
   followedPlan  Boolean?  @map("followed_plan")
@@ -701,6 +712,7 @@ model JournalTrade {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   user          Profile   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@unique([userId, source, externalId], map: "journal_trades_user_source_external_key")
   @@index([userId, openedAt(sort: Desc)], map: "journal_trades_user_idx")
   @@map("journal_trades")
 }
@@ -762,4 +774,24 @@ model BatchWaitlist {
 
   @@unique([batch, email])
   @@map("batch_waitlist")
+}
+
+/// A member's read-only exchange API key. Key and secret are AES-256-GCM ciphertext; only the API can decrypt them.
+model ExchangeConnection {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  exchange     String
+  keyLast4     String    @map("key_last4")
+  apiKeyEnc    String    @map("api_key_enc")
+  apiSecretEnc String    @map("api_secret_enc")
+  /// active | error
+  status       String    @default("active")
+  lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(6)
+  lastError    String?   @map("last_error")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user         Profile   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, exchange], map: "exchange_connections_user_exchange_key")
+  @@map("exchange_connections")
 }

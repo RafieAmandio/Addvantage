@@ -50,6 +50,11 @@ const EnvSchema = z.object({
   // token to POST /bulletin/ingest. Unset = the ingest endpoint is disabled.
   BULLETIN_INGEST_TOKEN: z.preprocess(emptyToUndef, z.string().min(16).optional()),
 
+  // AES-256-GCM key for members' exchange API keys: 32 bytes, base64. Unset = connecting an exchange returns 503.
+  EXCHANGE_KEYS_SECRET: z.preprocess(emptyToUndef, z.string().min(40).optional()),
+  // Bearer token the worker sends to POST /exchanges/internal/sync-due. Unset = that endpoint is disabled.
+  EXCHANGE_SYNC_TOKEN: z.preprocess(emptyToUndef, z.string().min(16).optional()),
+
   TELEGRAM_BOT_TOKEN: z.preprocess(emptyToUndef, z.string().min(1).optional()),
 
   // WhatsApp bridge (Jeff/Hermes Baileys bridge) — consult notifications to the

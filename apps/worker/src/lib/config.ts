@@ -101,6 +101,11 @@ const EnvSchema = z.object({
   /** Candles for instrument_bars. Yahoo is keyless; spot metals still use TwelveData when MARKET_DATA_API_KEY is set. */
   BARS_PROVIDER: z.preprocess(emptyToUndef, z.enum(["yahoo", "twelvedata"]).default("yahoo")),
 
+  /** Exchange sync: every 6h the worker asks the API (which alone holds the exchange-key encryption secret) to sync
+   *  connected accounts. Both unset = job disabled; EXCHANGE_SYNC_TOKEN must match the API's. */
+  API_URL: z.preprocess(emptyToUndef, z.string().url().optional()),
+  EXCHANGE_SYNC_TOKEN: z.preprocess(emptyToUndef, z.string().min(16).optional()),
+
   RSI_REFRESH_DELAY_MS: z.coerce.number().int().min(500).max(30000).default(8000),
 
   /** Upstash Redis REST creds for single-flight coalescing. Optional —
