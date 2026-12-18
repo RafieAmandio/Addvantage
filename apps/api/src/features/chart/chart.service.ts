@@ -1,8 +1,10 @@
+import { memo } from "@/core/utils/memo.js";
 import { z } from "zod";
 import { env } from "@/config/env.js";
 import { chartRepository } from "./chart.repository.js";
 
 const DEFAULT_LIMIT = 5000;
+const MINUTE = 60_000;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface ListBarsOpts {
@@ -70,7 +72,16 @@ export const chartService = {
     const from = opts.from ?? new Date(to.getTime() - THIRTY_DAYS_MS);
     const limit = opts.limit ?? DEFAULT_LIMIT;
 
-    const rows = await chartRepository.listBars({ symbol: opts.symbol, interval: opts.interval, from, to, limit });
+    // Live charts send "now"-based ranges that differ every request: snap those to whole minutes so
+    // viewers share one query per minute. Explicit historical ranges are queried exactly as given.
+    const live = Math.abs(Date.now() - to.getTime()) < 2 * MINUTE;
+    const fromQ = live ? new Date(Math.floor(from.getTime() / MINUTE) * MINUTE) : from;
+    const toQ = live ? new Date(Math.ceil(to.getTime() / MINUTE) * MINUTE) : to;
+    const rows = await memo(
+      `bars:${opts.symbol}:${opts.interval}:${limit}:${fromQ.getTime()}:${toQ.getTime()}`,
+      60_000,
+      () => chartRepository.listBars({ symbol: opts.symbol, interval: opts.interval, from: fromQ, to: toQ, limit }),
+    );
 
     let bars = rows.map((r) => ({
       ts: r.ts.toISOString(),

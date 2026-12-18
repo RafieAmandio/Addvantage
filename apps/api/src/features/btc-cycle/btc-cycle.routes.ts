@@ -1,3 +1,4 @@
+import { memo } from "@/core/utils/memo.js";
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { optionalAuth } from "@/core/middleware/auth.middleware.js";
@@ -19,7 +20,9 @@ router.get(
   optionalAuth,
   tierRateLimit("api:btc-cycle", getTier),
   asyncHandler(async (_req, res: Response) => {
-    const row = await prisma.btcCycleSnapshot.findUnique({ where: { id: 1 }, select: { data: true, syncedAt: true } });
+    const row = await memo("btc-cycle:latest", 60_000, () =>
+      prisma.btcCycleSnapshot.findUnique({ where: { id: 1 }, select: { data: true, syncedAt: true } }),
+    );
     res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=1800");
     sendSuccess(res, row ? { ...(row.data as object), syncedAt: row.syncedAt } : null);
   }),

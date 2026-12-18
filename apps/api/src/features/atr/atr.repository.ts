@@ -1,3 +1,4 @@
+import { memo } from "@/core/utils/memo.js";
 import { prisma } from "@/config/database.js";
 
 const SELECT = {
@@ -18,14 +19,18 @@ const SELECT = {
 
 export const atrRepository = {
   listAll: () =>
-    prisma.atrSnapshot.findMany({
-      select: SELECT,
-      orderBy: { symbol: "asc" },
-    }),
+    memo("atr:all", 60_000, () =>
+      prisma.atrSnapshot.findMany({
+        select: SELECT,
+        orderBy: { symbol: "asc" },
+      }),
+    ),
 
   findBySymbol: (symbol: string) =>
-    prisma.atrSnapshot.findUnique({
-      where: { symbol },
-      select: SELECT,
-    }),
+    memo(`atr:${symbol}`, 60_000, () =>
+      prisma.atrSnapshot.findUnique({
+        where: { symbol },
+        select: SELECT,
+      }),
+    ),
 };

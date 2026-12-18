@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ForbiddenError } from "@/core/errors/index.js";
+import { clearMemo } from "@/core/utils/memo.js";
 
 vi.mock("../reports.repository.js", () => ({
   reportsRepository: {
@@ -32,6 +33,7 @@ describe("reportsService.listPublished", () => {
   it("lets vip and admin through", async () => {
     repo.getProfileAccess.mockResolvedValue({ tier: "vip", isAdmin: false } as never);
     await reportsService.listPublished("u1");
+    clearMemo();
     repo.getProfileAccess.mockResolvedValue({ tier: "free", isAdmin: true } as never);
     await reportsService.listPublished("u1");
     expect(repo.listPublished).toHaveBeenCalledTimes(2);
@@ -40,7 +42,9 @@ describe("reportsService.listPublished", () => {
   it("defaults and clamps the limit", async () => {
     repo.getProfileAccess.mockResolvedValue({ tier: "vip", isAdmin: false } as never);
     await reportsService.listPublished("u1");
+    clearMemo();
     await reportsService.listPublished("u1", 5000);
+    clearMemo();
     await reportsService.listPublished("u1", Number("abc"));
     expect(repo.listPublished.mock.calls.map((c) => c[0])).toEqual([100, 200, 100]);
   });

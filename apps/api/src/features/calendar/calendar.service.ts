@@ -1,4 +1,5 @@
 import { NotFoundError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { calendarRepository } from "./calendar.repository.js";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -47,6 +48,8 @@ export const calendarService = {
     const from = new Date(occurredMs - CORRELATION_WINDOW_MS);
     const to = new Date(occurredMs + CORRELATION_WINDOW_MS);
 
-    return calendarRepository.listCorrelatedNews(event.symbols, from, to, 20);
+    return memo(`calendar:correlation:${eventId}`, 60_000, () =>
+      calendarRepository.listCorrelatedNews(event.symbols, from, to, 20),
+    );
   },
 };

@@ -1,3 +1,4 @@
+import { memo } from "@/core/utils/memo.js";
 import { prisma } from "@/config/database.js";
 
 const SELECT = {
@@ -11,22 +12,22 @@ const SELECT = {
 
 export const rsiRepository = {
   listByInterval: (interval: string) =>
-    prisma.rsiSnapshot.findMany({
+    memo(`rsi:i:${interval}`, 60_000, () => prisma.rsiSnapshot.findMany({
       where: { interval },
       select: SELECT,
       orderBy: { symbol: "asc" },
-    }),
+    })),
 
   listAll: () =>
-    prisma.rsiSnapshot.findMany({
+    memo("rsi:all", 60_000, () => prisma.rsiSnapshot.findMany({
       select: SELECT,
       orderBy: [{ symbol: "asc" }, { interval: "asc" }],
-    }),
+    })),
 
   listBySymbol: (symbol: string) =>
-    prisma.rsiSnapshot.findMany({
+    memo(`rsi:s:${symbol}`, 60_000, () => prisma.rsiSnapshot.findMany({
       where: { symbol },
       select: SELECT,
       orderBy: { interval: "asc" },
-    }),
+    })),
 };

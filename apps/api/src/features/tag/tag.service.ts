@@ -1,4 +1,5 @@
 import { HASHTAGS } from "@tradevantage/shared";
+import { memo } from "@/core/utils/memo.js";
 import { tagRepository } from "./tag.repository.js";
 
 export type TagCount = {
@@ -10,6 +11,10 @@ export type TagCount = {
 
 export const tagService = {
   async getCounts(): Promise<TagCount[]> {
+    return memo("tag:counts", 60_000, () => this.computeCounts());
+  },
+
+  async computeCounts(): Promise<TagCount[]> {
     const [newsRows, primerRows] = await Promise.all([
       tagRepository.listApprovedNewsTags(),
       tagRepository.listPublishedPrimerTags(),
@@ -44,6 +49,8 @@ export const tagService = {
   },
 
   async listNewsByTag(tag: string, limit: number) {
-    return tagRepository.listNewsByTag(tag, limit);
+    // Only known hashtags are cached, so random tags in the URL cannot flood the cache.
+    if (!(HASHTAGS as readonly string[]).includes(tag)) return tagRepository.listNewsByTag(tag, limit);
+    return memo(`tag:news:${JSON.stringify([tag, limit])}`, 60_000, () => tagRepository.listNewsByTag(tag, limit));
   },
 };

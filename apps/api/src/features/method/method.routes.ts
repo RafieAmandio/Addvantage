@@ -1,3 +1,4 @@
+import { memo } from "@/core/utils/memo.js";
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { FOREX_PAIRS, boardRow, type Candle } from "@tradevantage/shared";
@@ -17,17 +18,21 @@ const getTier = (req: Request) => {
 
 const DAY = 86_400_000;
 
-async function candles(symbol: string, interval: "1h" | "1d", days: number): Promise<Candle[]> {
+/** All pairs' candles for one interval in one query (one query per pair exhausted the connection pool). */
+async function candlesBySymbol(symbols: string[], interval: "1h" | "1d", days: number): Promise<Map<string, Candle[]>> {
   const rows = await prisma.instrumentBar.findMany({
-    where: { symbol, interval, ts: { gte: new Date(Date.now() - days * DAY) } },
-    select: { ts: true, open: true, high: true, low: true, close: true },
+    where: { symbol: { in: symbols }, interval, ts: { gte: new Date(Date.now() - days * DAY) } },
+    select: { symbol: true, ts: true, open: true, high: true, low: true, close: true },
     orderBy: { ts: "asc" },
   });
-  return rows.flatMap((r) =>
-    r.open === null || r.high === null || r.low === null || r.close === null
-      ? []
-      : [{ time: r.ts.toISOString(), open: Number(r.open), high: Number(r.high), low: Number(r.low), close: Number(r.close) }],
-  );
+  const out = new Map<string, Candle[]>();
+  for (const r of rows) {
+    if (r.open === null || r.high === null || r.low === null || r.close === null) continue;
+    const list = out.get(r.symbol) ?? [];
+    list.push({ time: r.ts.toISOString(), open: Number(r.open), high: Number(r.high), low: Number(r.low), close: Number(r.close) });
+    out.set(r.symbol, list);
+  }
+  return out;
 }
 
 /** Daily bias and best hourly level for every pair, from stored candles only (no live fallback). */
@@ -36,14 +41,18 @@ router.get(
   optionalAuth,
   tierRateLimit("api:method", getTier),
   asyncHandler(async (_req, res: Response) => {
-    const rows = await Promise.all(
-      FOREX_PAIRS.map(async (p) => {
-        const [daily, hourly] = await Promise.all([candles(p.symbol, "1d", 200), candles(p.symbol, "1h", 14)]);
-        return daily.length ? boardRow(p, daily, hourly) : null;
-      }),
-    );
+    // Candles change hourly: build the board once a minute at most.
+    const board = await memo("method:board", 60_000, async () => {
+      const symbols = FOREX_PAIRS.map((p) => p.symbol);
+      const [dailyBy, hourlyBy] = await Promise.all([candlesBySymbol(symbols, "1d", 200), candlesBySymbol(symbols, "1h", 14)]);
+      const rows = FOREX_PAIRS.map((p) => {
+        const daily = dailyBy.get(p.symbol) ?? [];
+        return daily.length ? boardRow(p, daily, hourlyBy.get(p.symbol) ?? []) : null;
+      });
+      return { rows: rows.filter(Boolean), generatedAt: new Date().toISOString() };
+    });
     res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=900");
-    sendSuccess(res, { rows: rows.filter(Boolean), generatedAt: new Date().toISOString() });
+    sendSuccess(res, board);
   }),
 );
 

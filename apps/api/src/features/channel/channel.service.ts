@@ -1,11 +1,12 @@
 import { NotFoundError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { channelRepository } from "./channel.repository.js";
 
 export const channelService = {
   // ─── threads ─────────────────────────────────────────────────────────
 
   async listThreads() {
-    return channelRepository.listThreads();
+    return memo("channel:threads", 60_000, () => channelRepository.listThreads());
   },
 
   async getThreadById(id: string) {
@@ -32,8 +33,12 @@ export const channelService = {
 
   async listPublished(opts: { limit: number; offset: number; threadId?: string }) {
     const [content, total] = await Promise.all([
-      channelRepository.list({ ...opts, includeUnpublished: false }),
-      channelRepository.count(false, opts.threadId),
+      memo(`channel:published:${JSON.stringify([opts.limit, opts.offset, opts.threadId])}`, 60_000, () =>
+        channelRepository.list({ ...opts, includeUnpublished: false }),
+      ),
+      memo(`channel:publishedCount:${JSON.stringify(opts.threadId)}`, 60_000, () =>
+        channelRepository.count(false, opts.threadId),
+      ),
     ]);
     return { content, total };
   },
@@ -47,7 +52,7 @@ export const channelService = {
   },
 
   async getById(id: string) {
-    const post = await channelRepository.findById(id);
+    const post = await memo(`channel:byId:${id}`, 60_000, () => channelRepository.findById(id));
     if (!post) throw new NotFoundError("Channel post not found");
     return post;
   },

@@ -1,9 +1,11 @@
 import { NotFoundError } from "@/core/errors/index.js";
+import { memo } from "@/core/utils/memo.js";
 import { userRepository } from "./user.repository.js";
 
 export const userService = {
   async getMe(userId: string) {
-    const profile = await userRepository.findMe(userId);
+    // Per-user key; every profile/tier write is an API request, which clears the cache.
+    const profile = await memo(`user:me:${userId}`, 30_000, () => userRepository.findMe(userId));
     if (!profile) throw new NotFoundError("Profile not found");
     return profile;
   },

@@ -1,3 +1,4 @@
+import { memo } from "@/core/utils/memo.js";
 import { prisma } from "@/config/database.js";
 
 const SNAPSHOT_SELECT = {
@@ -16,15 +17,15 @@ const SNAPSHOT_SELECT = {
 
 export const gapScreenerRepository = {
   listActive: () =>
-    prisma.gapSnapshot.findMany({
+    memo("gap:active", 60_000, () => prisma.gapSnapshot.findMany({
       where: { status: { not: "expired" } },
       select: SNAPSHOT_SELECT,
       orderBy: { gapPct: "desc" },
-    }),
+    })),
 
   listAll: () =>
-    prisma.gapSnapshot.findMany({
+    memo("gap:all", 60_000, () => prisma.gapSnapshot.findMany({
       select: SNAPSHOT_SELECT,
       orderBy: { gapPct: "desc" },
-    }),
+    })),
 };
