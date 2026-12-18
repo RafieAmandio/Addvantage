@@ -1,6 +1,6 @@
 export default function CalendarEventLoading() {
   return (
-    <div className="grid animate-pulse gap-4 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid motion-safe:animate-pulse gap-4 px-4 pb-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-4">
         <div className="space-y-3 rounded-2xl bg-panel p-5 sm:p-8">
           <div className="h-3 w-20 rounded bg-raised" />

@@ -104,11 +104,18 @@ export function SearchPalette() {
       return;
     }
     setSearching(true);
+    // Aborted on the next keystroke so a slow older response can't overwrite a newer query.
+    const ctrl = new AbortController();
     const t = setTimeout(async () => {
-      setResults(await search(q, 30));
+      const next = await search(q, 30, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setResults(next);
       setSearching(false);
     }, 120);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
   }, [query]);
 
   // Before typing, the list is recent pages then quick pairs; afterwards, grouped results.

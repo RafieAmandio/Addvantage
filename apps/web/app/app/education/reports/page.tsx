@@ -8,9 +8,9 @@ export const metadata: Metadata = { title: "Class Reports" };
 export const dynamic = "force-dynamic";
 
 export default async function ReportsPage() {
-  const profile = await getProfile();
+  const [profile, reports] = await Promise.all([getProfile(), listReports()]);
   const hasAccess = !!profile && (profile.tier === "vip" || profile.isAdmin);
   if (!hasAccess) return <ReportsLocked />;
 
-  return <ReportsView reports={await listReports()} />;
+  return <ReportsView reports={reports} />;
 }

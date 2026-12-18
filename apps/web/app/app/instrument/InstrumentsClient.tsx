@@ -13,6 +13,8 @@ import { AssetLogo } from "@/features/instrument/components/AssetLogo";
 import { liveAtr } from "@/features/instrument/lib/desk";
 import { eventsFor, pairCurrencies, readConditions, type Level } from "@/features/instrument/lib/conditions";
 import type { CalendarEvent } from "@/features/calendar/types";
+import type { AtrScannerData } from "@/features/atr/types";
+import type { RsiTableData } from "@/features/heatmap/types";
 
 const GROUPS = [
   ["major", "Majors"],
@@ -28,9 +30,17 @@ const VERDICT: Record<Level, { t: string; dot: string; text: string }> = {
 };
 
 /** Every instrument as a card: price, today's change, range used, daily RSI and the timing read. */
-export default function InstrumentsClient({ events }: { events: CalendarEvent[] }) {
-  const { data: atr, loading } = useAtrData();
-  const { data: rsi } = useRsiTableData();
+export default function InstrumentsClient({
+  events,
+  initialAtr,
+  initialRsi,
+}: {
+  events: CalendarEvent[];
+  initialAtr: AtrScannerData | null;
+  initialRsi: RsiTableData | null;
+}) {
+  const { data: atr, loading } = useAtrData(initialAtr);
+  const { data: rsi } = useRsiTableData(initialRsi);
   const now = useNow(60_000);
   const [group, setGroup] = useState<string>("all");
   const [clearOnly, setClearOnly] = useState(false);

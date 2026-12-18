@@ -41,6 +41,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
+      <head>
+        {/* Linked from the head (not @import in globals.css) so fonts start downloading with the page, not after the CSS. */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500;9..144,600;9..144,700;9..144,900&family=Inter:wght@300;400;500;600;700;800;900&family=Geist:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Intel+One+Mono:wght@300;400;500;600;700&display=swap" />
+      </head>
       <body className="grain min-h-screen bg-black text-white antialiased">
         {children}
       </body>

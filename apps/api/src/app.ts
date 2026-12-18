@@ -12,10 +12,23 @@ import { meetRedirect } from "./core/middleware/meet-redirect.middleware.js";
 import { mountRoutes } from "./routes.js";
 import { clearMemo } from "./core/utils/memo.js";
 
+const MEMBER_WRITES = [
+  "/auth",
+  "/consult",
+  "/journal",
+  "/subscription/invoice",
+  "/early-access",
+  "/giveaway",
+  "/black-friday/draft",
+  "/batch/stream",
+  "/timeline/pin",
+];
+
 const app = express();
 
 app.use(helmet());
-app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+// maxAge: browsers cache the preflight for a day instead of ~5s, so client reads stop paying two round trips.
+app.use(cors({ origin: env.CORS_ORIGIN, credentials: true, maxAge: 86_400 }));
 app.use(express.json({ limit: "1mb" }));
 app.use(requestId);
 
@@ -23,8 +36,10 @@ app.use(requestId);
 // so cached reads never hide a change made through the API.
 app.use((req, res, next) => {
   const write = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
-  // Logins and consult chat change nothing that is cached.
-  if (write && !req.path.startsWith("/auth") && !req.path.startsWith("/consult")) {
+  // Member-only writes (logins, chat, journal, checkout, sign-ups) change nothing that is cached
+  // for everyone, so they must not wipe the shared cache. Admin actions under those paths still do.
+  const memberWrite = MEMBER_WRITES.some((p) => req.path.startsWith(p)) && !req.path.includes("/admin");
+  if (write && !memberWrite) {
     res.on("finish", () => {
       if (res.statusCode < 400) clearMemo();
     });

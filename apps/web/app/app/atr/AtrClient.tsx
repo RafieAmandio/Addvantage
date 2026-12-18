@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { AtrZoneId } from "@/features/atr/types";
+import type { AtrScannerData, AtrZoneId } from "@/features/atr/types";
 import type { ForexTier } from "@tradevantage/shared";
 import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
@@ -22,12 +22,12 @@ const TIERS = [
   { id: "thirdliner", label: "Thirdliner" },
 ] as const;
 
-export default function AtrClient() {
+export default function AtrClient({ initialData }: { initialData: AtrScannerData | null }) {
   const [activeTier, setActiveTier] = useState<ForexTier | "all">("all");
   const [activeZones, setActiveZones] = useState<Set<AtrZoneId>>(() => new Set(ATR_ZONES_ORDERED));
   const [activeGroups, setActiveGroups] = useState<Set<string>>(() => new Set(GROUPS));
 
-  const { data, loading, error } = useAtrData();
+  const { data, loading, error } = useAtrData(initialData);
 
   const filteredPairs = useMemo(() => {
     if (!data) return [];

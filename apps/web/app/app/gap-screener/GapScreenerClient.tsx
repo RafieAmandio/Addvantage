@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { ForexTier } from "@tradevantage/shared";
+import type { GapScannerData } from "@/features/gap-screener/types";
 import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
 import { TextTabs } from "@/components/ui/TextTabs";
@@ -28,11 +29,11 @@ const RULES: [string, string][] = [
   ["Stop loss", "1.5x the gap size"],
 ];
 
-export default function GapScreenerClient() {
+export default function GapScreenerClient({ initialData }: { initialData: GapScannerData | null }) {
   const [activeTier, setActiveTier] = useState<ForexTier | "all">("all");
   const [activeStatus, setActiveStatus] = useState<"all" | "active" | "filled">("active");
 
-  const { data, loading, error } = useGapData();
+  const { data, loading, error } = useGapData(initialData);
 
   const filteredPairs = useMemo(() => {
     if (!data) return [];

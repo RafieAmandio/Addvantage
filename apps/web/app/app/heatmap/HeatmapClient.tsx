@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { RsiZoneId } from "@/features/heatmap/types";
+import type { RsiHeatmapData, RsiTableData, RsiZoneId } from "@/features/heatmap/types";
 import type { ForexGroup } from "@tradevantage/shared";
 import { formatWibDateTime } from "@/lib/cn";
 import { Panel } from "@/components/ui/Panel";
@@ -20,13 +20,13 @@ const TIMEFRAMES = [
   { id: "1d", label: "1D" },
 ] as const;
 
-export default function HeatmapClient() {
+export default function HeatmapClient({ initialChart, initialTable }: { initialChart: RsiHeatmapData | null; initialTable: RsiTableData | null }) {
   const [interval, setChartInterval] = useState<"1h" | "4h" | "1d">("4h");
   const [activeZones, setActiveZones] = useState<Set<RsiZoneId>>(() => new Set(ZONES_ORDERED));
   const [activeGroups, setActiveGroups] = useState<Set<ForexGroup>>(() => new Set(GROUPS_ORDERED));
 
-  const chartData = useRsiData(interval);
-  const tableData = useRsiTableData();
+  const chartData = useRsiData(interval, initialChart);
+  const tableData = useRsiTableData(initialTable);
 
   const filteredPairs = useMemo(() => {
     if (!chartData.data) return [];

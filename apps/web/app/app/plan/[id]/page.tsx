@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cn } from "@/lib/cn";
@@ -72,7 +73,9 @@ export default async function PlanDetailPage({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
-          <NewsMentioningPlan planId={plan.id} />
+          <Suspense fallback={null}>
+            <NewsMentioningPlan planId={plan.id} />
+          </Suspense>
         </div>
         <nav className="grid grid-cols-2 gap-4 lg:col-start-2" aria-label="Neighbouring plans">
           <SiblingLink href={newer ? `/app/plan/${newer.id}` : null} label="Newer plan" text={newer ? `${newer.id} · ${newer.date}` : "Already newest"} />

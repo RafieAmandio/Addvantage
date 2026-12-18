@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { serverConfig } from "@/lib/config/server";
 import { isMockMode } from "@/lib/config/public";
 
-const API_BASE = serverConfig.NEXT_PUBLIC_API_URL;
+const API_BASE = serverConfig.API_INTERNAL_URL ?? serverConfig.NEXT_PUBLIC_API_URL;
+// A stuck read fails into each caller's empty fallback instead of holding the page forever.
+const READ_TIMEOUT_MS = 10_000;
 
 function getAccessToken(): string | null {
   const cookieStore = cookies();
@@ -31,6 +33,8 @@ export async function apiGet<T>(path: string, opts?: { token?: string }): Promis
     method: "GET",
     headers,
     cache: "no-store",
+    // Not on the profile: a slow /users/me must never read as "no access" and lock a paid page.
+    signal: path === "/users/me" ? undefined : AbortSignal.timeout(READ_TIMEOUT_MS),
   });
 
   if (!res.ok) {

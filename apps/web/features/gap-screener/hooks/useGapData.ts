@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiGet } from "@/lib/api/client";
 import type { GapScannerData } from "../types";
 
-export function useGapData() {
-  const [data, setData] = useState<GapScannerData | null>(null);
-  const [loading, setLoading] = useState(true);
+/** `initialData` comes from the server render: shown at once, the client only polls after it. */
+export function useGapData(initialData?: GapScannerData | null) {
+  const [data, setData] = useState<GapScannerData | null>(initialData ?? null);
+  const [loading, setLoading] = useState(!initialData);
+  const skipFirst = useRef(!!initialData);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,8 +26,11 @@ export function useGapData() {
       }
     };
 
-    setLoading(true);
-    fetchData();
+    if (skipFirst.current) skipFirst.current = false;
+    else {
+      setLoading(true);
+      fetchData();
+    }
     const id = setInterval(fetchData, 5 * 60 * 1000);
     return () => {
       cancelled = true;

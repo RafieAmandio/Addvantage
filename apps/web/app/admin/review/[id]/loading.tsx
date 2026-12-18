@@ -1,6 +1,6 @@
 export default function ReviewDetailLoading() {
   return (
-    <div className="animate-pulse space-y-4">
+    <div className="motion-safe:animate-pulse space-y-4">
       <div className="flex items-center justify-between">
         <div className="h-4 w-40 rounded bg-panel" />
         <div className="h-10 w-72 rounded-full bg-panel" />

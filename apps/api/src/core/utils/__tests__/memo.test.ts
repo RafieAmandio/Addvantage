@@ -78,4 +78,16 @@ describe("memo", () => {
     await memo("k", 1000, fn);
     expect(fn).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps ext: keys across clearMemo", async () => {
+    const ext = vi.fn().mockResolvedValue("poly");
+    const own = vi.fn().mockResolvedValue("db");
+    await memo("ext:a", 60_000, ext);
+    await memo("own", 60_000, own);
+    clearMemo();
+    await memo("ext:a", 60_000, ext);
+    await memo("own", 60_000, own);
+    expect(ext).toHaveBeenCalledTimes(1);
+    expect(own).toHaveBeenCalledTimes(2);
+  });
 });

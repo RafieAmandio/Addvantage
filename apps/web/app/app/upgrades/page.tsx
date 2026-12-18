@@ -13,12 +13,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function UpgradesPage() {
-  const profile = await getProfile();
+  const [profile, data] = await Promise.all([getProfile(), getUpgradeRadar()]);
   const hasAccess = !!profile && (canOpenRoute(profile.tier, "/app/upgrades") || profile.isAdmin);
 
   if (!hasAccess) return <UpgradeRadarLocked />;
 
-  const data = await getUpgradeRadar();
   if (!data) {
     return (
       <UpgradeRadarShell>

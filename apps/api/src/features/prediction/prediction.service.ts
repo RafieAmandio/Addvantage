@@ -10,9 +10,7 @@ const PriceHistoryResponseSchema = z.object({
   data: z.array(z.object({ timestamp: z.number(), price: z.number() })).default([]),
 });
 
-// Home page asks for every market's history on each load: cache per token for 10 minutes.
 const HISTORY_TTL_MS = 10 * 60_000;
-const historyCache = new Map<string, { at: number; value: { history: { t: number; p: number }[] } }>();
 
 interface HistoryOpts {
   tokenId: string;
@@ -94,27 +92,24 @@ export const predictionService = {
     return memo("predictions:list", 60_000, () => buildList());
   },
 
-  async getHistory(opts: HistoryOpts) {
-    const key = `${opts.tokenId}:${opts.interval}:${opts.fidelity}`;
-    const hit = historyCache.get(key);
-    if (hit && Date.now() - hit.at < HISTORY_TTL_MS) return hit.value;
+  // Home asks for every market's history on each load. Served from cache; after 10 minutes the
+  // old copy is still served instantly while one background call refreshes it from Polymarket.
+  getHistory(opts: HistoryOpts) {
+    return memo(`ext:polymarket:history:${opts.tokenId}:${opts.interval}:${opts.fidelity}`, HISTORY_TTL_MS, async () => {
+      const params = new URLSearchParams({ token_id: opts.tokenId, interval: opts.interval });
+      // "max" with a bucket caps at 30 days; without one the API picks a bucket that spans the whole market.
+      if (opts.interval !== "max") params.set("bucketSeconds", String(opts.fidelity * 60));
 
-    const params = new URLSearchParams({ token_id: opts.tokenId, interval: opts.interval });
-    // "max" with a bucket caps at 30 days; without one the API picks a bucket that spans the whole market.
-    if (opts.interval !== "max") params.set("bucketSeconds", String(opts.fidelity * 60));
+      const res = await fetch(`${HISTORY_URL}?${params}`, {
+        headers: { "User-Agent": UA },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        throw new Error(`polymarket prices-history: HTTP ${res.status}`);
+      }
 
-    const res = await fetch(`${HISTORY_URL}?${params}`, {
-      headers: { "User-Agent": UA },
-      signal: AbortSignal.timeout(8000),
+      const parsed = PriceHistoryResponseSchema.safeParse(await res.json());
+      return { history: parsed.success ? parsed.data.data.map((d) => ({ t: d.timestamp, p: d.price })) : [] };
     });
-    if (!res.ok) {
-      throw new Error(`polymarket prices-history: HTTP ${res.status}`);
-    }
-
-    const parsed = PriceHistoryResponseSchema.safeParse(await res.json());
-    const value = { history: parsed.success ? parsed.data.data.map((d) => ({ t: d.timestamp, p: d.price })) : [] };
-    if (historyCache.size > 500) historyCache.clear();
-    historyCache.set(key, { at: Date.now(), value });
-    return value;
   },
 };
