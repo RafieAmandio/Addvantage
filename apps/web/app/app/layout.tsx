@@ -2,8 +2,7 @@ import { AppStateProvider } from "@/lib/state";
 import { ToastProvider } from "@/lib/toast";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
-import { Shortcuts } from "@/components/layout/Shortcuts";
-import { SearchPalette } from "@/features/search/components/SearchPalette";
+import { LazyOverlays } from "@/components/layout/LazyOverlays";
 import { VisitTracker } from "@/components/layout/VisitTracker";
 import { DocumentTitle } from "@/components/layout/DocumentTitle";
 import { DemoBanner } from "@/components/layout/DemoBanner";
@@ -30,8 +29,7 @@ export default function AppLayout({
             <TopBar />
             <main id="main-content" className="min-w-0 flex-1"><TierGate>{children}</TierGate></main>
           </div>
-          <Shortcuts />
-          <SearchPalette />
+          <LazyOverlays />
           <VisitTracker />
           <DocumentTitle />
         </div>

@@ -30,7 +30,8 @@ const star = (cx: number, cy: number, r: number, fill: string, key?: number) => 
   const pts = Array.from({ length: 10 }, (_, i) => {
     const a = (Math.PI / 5) * i - Math.PI / 2;
     const rr = i % 2 ? r * 0.45 : r;
-    return `${cx + rr * Math.cos(a)},${cy + rr * Math.sin(a)}`;
+    // Rounded: Node and the browser differ in the last float digit, which breaks hydration.
+    return `${(cx + rr * Math.cos(a)).toFixed(3)},${(cy + rr * Math.sin(a)).toFixed(3)}`;
   }).join(" ");
   return <polygon key={key} points={pts} fill={fill} />;
 };

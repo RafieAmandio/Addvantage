@@ -37,6 +37,9 @@ export default async function ChannelPage({
   let posts: ChannelPost[] = [];
   const activeSlug = searchParams.thread ?? null;
 
+  // With no thread selected the posts query does not depend on the threads, so fetch both at once.
+  const allPostsP = activeSlug ? null : apiGet<ChannelPost[]>("/channel").catch(() => null);
+
   try {
     threads = (await apiGet<ChannelThread[]>("/channel/threads")) ?? [];
   } catch {
@@ -49,7 +52,7 @@ export default async function ChannelPage({
 
   try {
     const query = activeThread ? `?threadId=${activeThread.id}` : "";
-    posts = (await apiGet<ChannelPost[]>(`/channel${query}`)) ?? [];
+    posts = (await (allPostsP ?? apiGet<ChannelPost[]>(`/channel${query}`))) ?? [];
   } catch {
     posts = [];
   }

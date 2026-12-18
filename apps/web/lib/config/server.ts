@@ -16,6 +16,10 @@ const ServerEnvSchema = z.object({
     z.string().url().default("http://localhost:3100"),
   ),
 
+  // Server-side calls reach the API over the internal docker network when set (skips the
+  // Cloudflare round trip). Browsers always use NEXT_PUBLIC_API_URL.
+  API_INTERNAL_URL: z.preprocess(emptyToUndef, z.string().url().optional()),
+
   NEXT_PUBLIC_SITE_URL: z.preprocess(
     emptyToUndef,
     z.string().url().default("http://localhost:3000"),

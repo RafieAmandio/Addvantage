@@ -1,9 +1,11 @@
-import { IsoLoader } from "@/components/ui/IsoLoader";
+import { SkeletonPage, SkeletonPanel, SkeletonRows } from "@/components/ui/Skeleton";
 
 export default function AdminLoading() {
   return (
-    <div className="flex min-h-[40vh] items-center justify-center">
-      <IsoLoader />
-    </div>
+    <SkeletonPage flush>
+      <SkeletonPanel>
+        <SkeletonRows count={8} rowClassName="h-8" />
+      </SkeletonPanel>
+    </SkeletonPage>
   );
 }

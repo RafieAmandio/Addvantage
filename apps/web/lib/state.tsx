@@ -29,6 +29,7 @@ interface AppState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   traderProfile: TraderProfile | null;
   setTraderProfile: (p: TraderProfile) => void;
+  isAdmin: boolean;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -51,6 +52,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [operatorName, setOperatorName] = useState("Operator");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [traderProfile, setTraderProfile] = useState<TraderProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -73,14 +75,16 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   // Sync tier + display name from backend so localStorage reflects real values.
   useEffect(() => {
     if (!hydrated) return;
-    // Demo mode has no API: the demo operator is VIP+ so every page is open.
+    // Demo mode has no API: the demo operator is VIP+ admin so every page is open.
     // `?as=crypto` previews the Black Friday free tier instead (demo only).
     if (isMockMode()) {
+      setIsAdmin(true);
       setTierState(new URLSearchParams(window.location.search).get("as") === "crypto" ? "crypto" : "vip");
       return;
     }
-    apiGet<{ tier: string; email?: string; handle?: string }>("/users/me")
+    apiGet<{ tier: string; email?: string; handle?: string; isAdmin?: boolean }>("/users/me")
       .then((data) => {
+        if (data?.isAdmin) setIsAdmin(true);
         const backendTier: Tier = data?.tier === "vip" || data?.tier === "crypto" ? data.tier : "free";
         setTierState(backendTier);
         // Display name in the sidebar/topbar = the email's local part (drop the
@@ -125,6 +129,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setSidebarCollapsed,
     traderProfile,
     setTraderProfile,
+    isAdmin,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -82,25 +82,17 @@ export function Sidebar() {
     operatorName,
     sidebarCollapsed,
     setSidebarCollapsed,
+    isAdmin,
   } = useAppState();
   const paid = isPaid(tier);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [partners, setPartners] = useState<ReferralPartner[]>([]);
   const [partnersOpen, setPartnersOpen] = useState(true);
   const drawerRef = useRef<HTMLElement>(null);
   const lastFocused = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    // Demo mode has no API: show the admin entry and skip the partner fetch.
-    if (isMockMode()) {
-      setIsAdmin(true);
-      return;
-    }
-    apiGet<{ isAdmin: boolean }>("/users/me")
-      .then((data) => {
-        if (data?.isAdmin) setIsAdmin(true);
-      })
-      .catch(() => {});
+    // Demo mode has no API: skip the partner fetch. isAdmin comes from AppState's /users/me.
+    if (isMockMode()) return;
     apiGet<ReferralPartner[]>("/referral/partners")
       .then((data) => { if (data) setPartners(data); })
       .catch(() => {});

@@ -1,6 +1,6 @@
 export default function ReviewLoading() {
   return (
-    <div className="grid animate-pulse gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid motion-safe:animate-pulse gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="rounded-2xl bg-panel p-5">
         <div className="h-4 w-32 rounded bg-raised" />
         <div className="mt-2 h-3 w-20 rounded bg-raised" />

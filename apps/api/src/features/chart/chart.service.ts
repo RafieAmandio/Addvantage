@@ -48,7 +48,8 @@ async function fetchTwelveData(symbol: string, interval: string, from: Date, to:
   });
 
   try {
-    const res = await fetch(`${TD_BASE}/time_series?${qs}`);
+    // Fallback only: never hold a page on a slow third party.
+    const res = await fetch(`${TD_BASE}/time_series?${qs}`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) return null;
     const parsed = TdResponse.safeParse(await res.json());
     if (!parsed.success || parsed.data.status === "error") return null;

@@ -3,7 +3,7 @@ export default function NewsDetailLoading() {
     <div className="min-h-screen bg-black">
       <div className="border-b border-gray-3 bg-gray-2/30">
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
-          <div className="animate-pulse space-y-4">
+          <div className="motion-safe:animate-pulse space-y-4">
             <div className="h-3 w-32 rounded bg-gray-2" />
             <div className="flex gap-2">
               <div className="h-4 w-14 rounded bg-gray-2" />
@@ -17,7 +17,7 @@ export default function NewsDetailLoading() {
         </div>
       </div>
       <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="animate-pulse space-y-6">
+        <div className="motion-safe:animate-pulse space-y-6">
           <div className="h-3 w-48 rounded bg-gray-2" />
           <div className="border-l-4 border-gray-3 bg-gray-2/40 p-4 sm:p-6">
             <div className="space-y-3">

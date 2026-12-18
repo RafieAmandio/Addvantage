@@ -41,7 +41,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   try {
-    const apiUrl = serverConfig.NEXT_PUBLIC_API_URL;
+    const apiUrl = serverConfig.API_INTERNAL_URL ?? serverConfig.NEXT_PUBLIC_API_URL;
     const res = await fetch(`${apiUrl}/auth/refresh-token`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

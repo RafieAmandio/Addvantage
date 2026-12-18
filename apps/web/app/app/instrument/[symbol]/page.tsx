@@ -53,9 +53,6 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
   const enc = encodeURIComponent(canonical);
   const now = Date.now();
 
-  const profile = await getProfile();
-  const canSeeBulletin = !!profile && (profile.tier === "vip" || profile.isAdmin);
-
   const [rsi, atr, hourlyRows, dailyRows, news, plans, bulletins, macro, macroData] = await Promise.all([
     apiGet<RsiDetail>(`/rsi/detail/${enc}`).catch(() => null),
     apiGet<AtrPair & { label: string }>(`/atr/detail/${enc}`).catch(() => null),
@@ -64,7 +61,7 @@ export default async function InstrumentPage({ params }: { params: Promise<{ sym
     listBars({ symbol: canonical, interval: "1d", from: new Date(now - 400 * 86_400_000), to: new Date(now) }),
     apiGet<NewsListItem[]>(`/news?affects=${encodeURIComponent(sym)}&limit=50`).catch(() => [] as NewsListItem[]),
     listPublishedPlans({ limit: 20 }),
-    canSeeBulletin ? listBulletins() : Promise.resolve([]),
+    getProfile().then((profile) => (!!profile && (profile.tier === "vip" || profile.isAdmin) ? listBulletins() : [])),
     listTimelineEvents({
       kinds: ["macro"],
       from: new Date(now - 7 * 86_400_000).toISOString(),

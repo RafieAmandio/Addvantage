@@ -1,7 +1,7 @@
 export default function AdminPlansLoading() {
   return (
     <div className="space-y-4">
-      <div className="animate-pulse rounded-2xl bg-panel p-5">
+      <div className="motion-safe:animate-pulse rounded-2xl bg-panel p-5">
         <div className="mb-5 h-5 w-40 rounded bg-raised" />
         <div className="divide-y divide-white/[0.07]">
           {Array.from({ length: 6 }).map((_, i) => (

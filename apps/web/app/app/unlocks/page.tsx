@@ -10,12 +10,11 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function UnlocksPage() {
-  const profile = await getProfile();
+  const [profile, data] = await Promise.all([getProfile(), getTokenUnlocks()]);
   const hasAccess = !!profile && (canOpenRoute(profile.tier, "/app/unlocks") || profile.isAdmin);
 
   if (!hasAccess) return <UnlocksLocked />;
 
-  const data = await getTokenUnlocks();
   if (!data) {
     return (
       <UnlocksShell>

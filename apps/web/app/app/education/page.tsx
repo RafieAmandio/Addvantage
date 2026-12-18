@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Video Modules" };
 export const dynamic = "force-dynamic";
 
 export default async function VideoModulesPage() {
-  const profile = await getProfile();
+  // Both start now; the list never reaches the page unless the profile has access.
+  const [profile, videos] = await Promise.all([getProfile(), listVideos()]);
   const hasAccess = !!profile && (profile.tier === "vip" || profile.isAdmin);
 
   if (!hasAccess) return <VideoModulesLocked />;
 
-  const videos = await listVideos();
   return <RecordingsView videos={videos} />;
 }

@@ -17,12 +17,13 @@ interface ApiResponse<T> {
   message?: string;
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
+export async function apiGet<T>(path: string, opts?: { signal?: AbortSignal }): Promise<T> {
   const token = getAccessToken();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // No Content-Type on a body-less GET: it only forces a CORS preflight.
+  const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, { method: "GET", headers });
+  const res = await fetch(`${API_BASE}${path}`, { method: "GET", headers, signal: opts?.signal });
 
   if (!res.ok) {
     throw new Error(`API ${res.status}: ${path}`);

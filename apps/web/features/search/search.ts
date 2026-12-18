@@ -3,6 +3,8 @@ import { allHashtags, getHashtagMeta } from "@/features/tags/constants";
 import { nav } from "@/components/layout/nav";
 import type { ConsultMessage } from "@/features/consult/types";
 import { logger } from "@/lib/logger";
+import { apiGet } from "@/lib/api/client";
+import { isMockMode } from "@/lib/config/public";
 
 export type ResultKind =
   | "instrument"
@@ -180,13 +182,12 @@ interface NewsApiResult {
   fetchedAt: string;
 }
 
-async function fetchNewsResults(query: string): Promise<SearchResult[]> {
+async function fetchNewsResults(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  // Demo API has no /search: no news results rather than a 404 per keystroke.
+  if (isMockMode()) return [];
   try {
-    const res = await fetch(
-      `/api/search?q=${encodeURIComponent(query)}`,
-    );
-    if (!res.ok) return [];
-    const { results } = (await res.json()) as { results: NewsApiResult[] };
+    const results = await apiGet<NewsApiResult[]>(`/search?q=${encodeURIComponent(query)}`, { signal });
+    if (signal?.aborted || !Array.isArray(results)) return [];
     return results.map((n) => ({
       kind: "news" as const,
       id: n.id,
@@ -206,13 +207,14 @@ async function fetchNewsResults(query: string): Promise<SearchResult[]> {
 export async function search(
   query: string,
   limit = 30,
+  signal?: AbortSignal,
 ): Promise<SearchResult[]> {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const tokens = q.split(/\s+/).filter(Boolean);
 
   const [newsResults, hashtagResults, consultResults] = await Promise.all([
-    fetchNewsResults(q),
+    fetchNewsResults(q, signal),
     Promise.resolve(getHashtagResults(tokens)),
     Promise.resolve(getLocalConsultResults(tokens)),
   ]);

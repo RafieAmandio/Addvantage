@@ -6,8 +6,9 @@
  *   and only falls back to the old value if that load fails (database down/stalled).
  * - Concurrent misses share one query (single flight).
  * - Empty results (null/undefined) are not stored, so made-up ids can't fill the cache.
- * - `clearMemo()` drops everything; app.ts calls it after any successful write
- *   request so admin edits show up immediately.
+ * - `clearMemo()` drops everything except `ext:` keys; app.ts calls it after any successful
+ *   write request so admin edits show up immediately. `ext:` keys hold third-party data
+ *   (Polymarket) that no write of ours can change, so they survive.
  *
  * ponytail: per-process Map, each API replica warms its own copy; move to
  * Redis only if replicas grow and the duplicate warm-up starts to matter.
@@ -20,6 +21,7 @@ const SWEEP_AFTER_MS = 15 * 60_000;
 const store = new Map<string, Entry>();
 const inflight = new Map<string, Promise<unknown>>();
 let generation = 0;
+const EXTERNAL = "ext:";
 let sets = 0;
 
 function sweep(now: number) {
@@ -33,7 +35,7 @@ function load<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const p: Promise<T> = fn()
     .then((value) => {
       // A clear during the query means this value may predate a write: do not keep it.
-      if (gen === generation && value != null) {
+      if ((gen === generation || key.startsWith(EXTERNAL)) && value != null) {
         const now = Date.now();
         store.delete(key);
         store.set(key, { value, at: now });
@@ -67,6 +69,6 @@ export async function memo<T>(key: string, ttlMs: number, fn: () => Promise<T>):
 
 export function clearMemo(): void {
   generation++;
-  store.clear();
-  inflight.clear();
+  for (const k of store.keys()) if (!k.startsWith(EXTERNAL)) store.delete(k);
+  for (const k of inflight.keys()) if (!k.startsWith(EXTERNAL)) inflight.delete(k);
 }

@@ -12,11 +12,10 @@ export default async function VideoWatchPage({
 }: {
   params: { slug: string };
 }) {
-  const profile = await getProfile();
+  const [profile, videos] = await Promise.all([getProfile(), listVideos()]);
   const hasAccess = !!profile && (profile.tier === "vip" || profile.isAdmin);
   if (!hasAccess) redirect("/app/education/videos");
 
-  const videos = await listVideos();
   const index = videos.findIndex((v) => v.slug === params.slug);
   if (index === -1) notFound();
 
