@@ -7,6 +7,7 @@ import { z } from "zod";
 import { isMockMode } from "@/lib/config/public";
 import { serverConfig } from "@/lib/config/server";
 import { getSession } from "@/lib/auth/session";
+import { SHARED_SESSION_COOKIE, SIGNED_OUT_COOKIE, sharedCookieOptions } from "@/lib/auth/shared";
 import { logger } from "@/lib/logger";
 import { apiPut, apiPost } from "@/lib/api/client-server";
 
@@ -30,12 +31,20 @@ function setAuthCookies(accessToken: string, refreshToken: string) {
     path: "/",
     maxAge: 7 * 24 * 60 * 60, // 7 days
   });
+  cookieStore.set(
+    SHARED_SESSION_COOKIE,
+    refreshToken,
+    sharedCookieOptions(serverConfig.NODE_ENV === "production"),
+  );
 }
 
 function clearAuthCookies() {
   const cookieStore = cookies();
   cookieStore.delete("access_token");
   cookieStore.delete("refresh_token");
+  const production = serverConfig.NODE_ENV === "production";
+  cookieStore.set(SHARED_SESSION_COOKIE, "", sharedCookieOptions(production, 0));
+  cookieStore.set(SIGNED_OUT_COOKIE, String(Date.now()), sharedCookieOptions(production));
 }
 
 // ─── Login ──────────────────────────────────────────────────────────
