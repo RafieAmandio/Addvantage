@@ -2,6 +2,12 @@ import { jwtVerify } from "jose";
 import { NextResponse, type NextRequest } from "next/server";
 import { isMockMode } from "@/lib/config/public";
 import { serverConfig } from "@/lib/config/server";
+import {
+  SHARED_SESSION_COOKIE,
+  SIGNED_OUT_COOKIE,
+  endedBySignOut,
+  sharedCookieOptions,
+} from "@/lib/auth/shared";
 
 const secret = new TextEncoder().encode(serverConfig.JWT_SECRET);
 
@@ -18,25 +24,34 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  // Signing out on Labs ends the login here too.
+  const signedOutAt = request.cookies.get(SIGNED_OUT_COOKIE)?.value;
   const token = request.cookies.get("access_token")?.value;
 
   if (token) {
     try {
-      await jwtVerify(token, secret);
-      return NextResponse.next({ request });
+      const { payload } = await jwtVerify(token, secret);
+      if (!endedBySignOut(payload.iat, signedOutAt)) return NextResponse.next({ request });
     } catch {
       // Access token expired — try refresh below
     }
   }
 
-  const refreshToken = request.cookies.get("refresh_token")?.value;
-  if (!refreshToken) {
-    return redirectToLogin(request, pathname);
+  // This site's own login first, then one made on Labs.
+  let refreshToken: string | undefined;
+  for (const name of ["refresh_token", SHARED_SESSION_COOKIE]) {
+    const candidate = request.cookies.get(name)?.value;
+    if (!candidate) continue;
+    try {
+      const { payload } = await jwtVerify(candidate, secret);
+      if (endedBySignOut(payload.iat, signedOutAt)) continue;
+      refreshToken = candidate;
+      break;
+    } catch {
+      // Expired or invalid: try the next one
+    }
   }
-
-  try {
-    await jwtVerify(refreshToken, secret);
-  } catch {
+  if (!refreshToken) {
     return redirectToLogin(request, pathname);
   }
 
@@ -74,6 +89,7 @@ export async function updateSession(request: NextRequest) {
       path: "/",
       maxAge: 7 * 24 * 60 * 60,
     });
+    response.cookies.set(SHARED_SESSION_COOKIE, newRefresh, sharedCookieOptions(isProduction));
 
     return response;
   } catch {
