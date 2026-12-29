@@ -1,0 +1,22 @@
+# Dokploy (dashboard.tradevantage.gg) raw compose "call-watch". Private test.
+# SCRIPT_B64 = base64 of calls.py: update the env and deploy to ship a change.
+services:
+  call-watch:
+    image: ghcr.io/rafieamandio/addvantage/class-recap:latest
+    restart: unless-stopped
+    mem_limit: 700m
+    command: ["sh", "-c", "echo \"$$SCRIPT_B64\" | base64 -d > /tmp/calls.py && unset SCRIPT_B64 && exec python3 -u /tmp/calls.py"]
+    environment:
+      SCRIPT_B64: ${SCRIPT_B64}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID}
+      TELEGRAM_CHANNEL_ID: ${TELEGRAM_CHANNEL_ID}
+      CODEX_MODEL: ${CODEX_MODEL}
+    volumes:
+      - data:/data
+      - codex:/codex
+volumes:
+  data:
+  codex:
+    external: true
+    name: tradevantage-worker-codex
