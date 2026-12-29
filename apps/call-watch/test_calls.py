@@ -46,4 +46,19 @@ assert (c["entry_low"], c["entry_high"], c["hard"]) == (81100, 83000, 80000) and
 calls.market, calls.ask = lambda s: ("ZECUSDT", 793.0), lambda p, i: [{**it, "action": "update", "call_id": 1, "kind": "crypto", "entry_low": None, "entry_high": None, "hard": None, "soft_tf": "1H"}]
 u = read({"calls": {"1": call()}}, [{"id": 1, "at": 0, "text": "move SL to 1H below", "photo": None}])[0]
 assert (u["soft_tf"], u["soft_level"]) == ("4H", 840.0) and "keeps the old one" in u["unsure"]
+# a stop posted right after the call lands on the same card, keeping the first post's time
+calls.tell = calls.retire = lambda *a, **k: None
+new = {**it, "kind": "crypto", "symbol": "ZEC", "side": "short", "entry_low": 820, "entry_high": 830, "hard": None}
+s = {"calls": {}, "drafts": {}, "cards": {}, "next": 1, "posts": [{"id": 1, "at": 60000, "text": "short ZEC 820-830", "photo": None}, {"id": 2, "at": 120000, "text": "SL 4H > 840", "photo": None}]}
+answers = [[new], RuntimeError("AI down"), [{**new, "action": "update", "call_id": 1, "soft_tf": "4H", "soft_level": 840}]]
+def fake(p, i):
+    a = answers.pop(0)
+    if isinstance(a, Exception): raise a
+    return a
+calls.ask, calls.save_state = fake, lambda s: None
+calls.catch_up(s)
+assert list(s["drafts"]) == ["1"] and not s["posts"][1].get("read")   # second post failed and waits for a retry
+s["posts"][1]["retry_at"] = 0
+calls.catch_up(s)
+assert list(s["drafts"]) == ["2"] and s["drafts"]["2"]["item"]["soft_level"] == 840 and s["drafts"]["2"]["item"]["posted"] == 60000
 print("ok")

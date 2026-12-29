@@ -247,6 +247,8 @@ questions, conditional ideas ("if it closes above X I might"), jokes, results of
 
 action: "new" = he is taking, placing or bidding a trade. "update" = he moves a stop or target of an open call. "close" = he is fully out of an open call.
 For update and close set call_id from OPEN CALLS. A message often leaves the coin out: use the recent messages, the chart pictures and OPEN CALLS to find it.
+He often splits one call over several posts: coin and entry, then the stop, then the target. If the last message adds to a "just posted" call, it is an
+update of that call, never a new one.
 For update return the full levels as they are AFTER the change, copying what did not change. A partial take profit alone is not a close.
 symbol: plain ticker, e.g. BTC, ZEC, XAU, EURUSD, SPX, or "" if you cannot tell. kind: crypto, gold, or other (forex, indices like SPX and NQ, stocks, oil). side: a bid or limit buy is long. "reshort" is a new short.
 entry_low/entry_high: the entry range, equal for one price, null for a market entry or no stated price.
@@ -329,15 +331,19 @@ def read(s, posts, about=""):
     pics = [p["photo"] for p in posts if p.get("photo") and last["at"] - p["at"] <= 15 * MIN][-2:]
     keep = ("id", "symbol", "side", "status", "entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")
     opened = [json.dumps({k: c[k] for k in keep}) for c in s["calls"].values() if c["status"] != "done"]
+    # An unanswered card shares its number with the call it would become, so "SL 4H > 162" posted a minute later finds it.
+    drafts = {k: d["item"] for k, d in s.get("drafts", {}).items() if d["item"]["action"] == "new"}
+    opened += [json.dumps({**{k: i[k] for k in keep if k not in ("id", "status")}, "id": int(n), "status": "just posted"}) for n, i in drafts.items()]
     lines = [f"[{dt.datetime.fromtimestamp(p['at'] / 1000, WIB):%d %b %H:%M}]{' [picture]' if p.get('photo') else ''} {p['text']}" for p in posts]
     prompt = PROMPT.replace("{open}", "\n".join(opened) or "none").replace("{posts}", "\n".join(lines) + about)
     with tempfile.TemporaryDirectory() as d:
         items = ask(prompt, [picture(f, d, i) for i, f in enumerate(pics)])
     out = []
     for it in items:
-        call = s["calls"].get(str(it["call_id"]))
+        draft = drafts.get(str(it["call_id"])) if it["action"] == "update" else None
+        call = draft or s["calls"].get(str(it["call_id"]))
         if it["action"] != "new":
-            if not call or call["status"] == "done":
+            if not call or call.get("status") == "done":
                 log("ignored, no such open call", it)
                 if it["kind"] != "other":
                     tell(s, f"Not watched: he {'closed' if it['action'] == 'close' else 'changed'} {it['symbol'] or 'a call'}, but I have no open call for it.\n\nHis post: {last['text'][:500]}")
@@ -355,11 +361,17 @@ def read(s, posts, about=""):
             # An unreadable new stop must never wipe the old one.
             it.update({k: call[k] for k in ("soft_tf", "soft_level", "soft_closes", "hard")})
             it["unsure"] = "I could not read a new stop, so this keeps the old one. " + (it["unsure"] or "")
+        if draft:
+            it.update(action="new", replaces=str(it["call_id"]), call_id=None, posted=draft["posted"])
         out.append(it)
     return out
 
 
 def propose(s, item, post):
+    old = item.pop("replaces", None)
+    if old in s["drafts"]:
+        post = {**post, "text": s["drafts"].pop(old)["post"]["text"] + "\n" + post["text"]}
+        retire(s, f"draft:{old}", "Updated below")
     did = str(s["next"])
     s["next"] += 1
     s["drafts"][did] = {"item": item, "post": post}
@@ -419,9 +431,27 @@ def on_channel(s, m):
         if d["post"]["id"] == p["id"] and d["post"].get("channel"):
             s["drafts"].pop(did)
             retire(s, f"draft:{did}", "Post was edited")
-    if p["text"]:
-        for it in read(s, s["posts"]):
-            propose(s, it, {**p, "channel": True})
+
+
+def catch_up(s):
+    """Read every channel post not read yet, oldest first. A failed read is retried for about 10 minutes, then reported."""
+    for n, p in enumerate(s["posts"]):
+        if p.get("read") or not p["text"]:
+            continue
+        if p.get("retry_at", 0) > time.time():
+            return  # keep the order: a stop must not be read before its call
+        try:
+            for it in read(s, s["posts"][:n + 1]):
+                propose(s, it, {**p, "channel": True})
+            p["read"] = True
+        except Exception as e:
+            log("read failed", p["id"], e)
+            p["tries"] = p.get("tries", 0) + 1
+            p["retry_at"] = time.time() + 60 * p["tries"]
+            if p["tries"] >= 4:
+                p["read"] = True
+                tell(s, f"I could not read this post, please check it by hand:\n{p['text'][:500]}")
+        save_state(s)
 
 
 def on_dm(s, m):
@@ -519,11 +549,11 @@ def main():
                 handle(s, u)
             except Exception as e:
                 traceback.print_exc()
-                p = u.get("channel_post") or u.get("message")
-                if p:
-                    tell(s, f"I could not read this post, please check it by hand:\n{as_post(p)['text'][:500]}")
+                if "message" in u:
+                    tell(s, f"I could not read this message:\n{as_post(u['message'])['text'][:500]}")
             s["cards"] = dict(list(s["cards"].items())[-500:])
             save_state(s)
+        catch_up(s)
         try:
             tick(s)
             ok_at, warned = time.time(), False
