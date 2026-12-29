@@ -25,7 +25,7 @@ export const TIER_RATE_LIMIT_HOURLY: Record<Tier, number> = {
 };
 
 // Routes only VIP opens (the sidebar's PRO items). Everything else is open to `free`.
-const VIP_ROUTES = ["/app/plan", "/app/consult", "/app/unlocks", "/app/upgrades"];
+const VIP_ROUTES = ["/app/lab", "/app/plan", "/app/consult", "/app/unlocks", "/app/upgrades"];
 // The whole of what a `crypto` account opens: crypto tools, news and account basics.
 const CRYPTO_ROUTES = ["/app/news", "/app/unlocks", "/app/upgrades", "/app/settings", "/app/subscription", "/app/recap-2026"];
 
