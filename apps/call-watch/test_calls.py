@@ -46,19 +46,41 @@ assert (c["entry_low"], c["entry_high"], c["hard"]) == (81100, 83000, 80000) and
 calls.market, calls.ask = lambda s: ("ZECUSDT", 793.0), lambda p, i: [{**it, "action": "update", "call_id": 1, "kind": "crypto", "entry_low": None, "entry_high": None, "hard": None, "soft_tf": "1H"}]
 u = read({"calls": {"1": call()}}, [{"id": 1, "at": 0, "text": "move SL to 1H below", "photo": None}])[0]
 assert (u["soft_tf"], u["soft_level"]) == ("4H", 840.0) and "keeps the old one" in u["unsure"]
-# a stop posted right after the call lands on the same card, keeping the first post's time
-calls.tell = calls.retire = lambda *a, **k: None
+# a split call: watched at once, the later stop updates the same call, a failed read is retried, Undo brings the old version back
+said = []
+calls.tell = lambda s, text, *a, **k: said.append(text)
+calls.tg, calls.save_state = lambda *a, **k: {}, lambda s: None
+calls.os.environ["TELEGRAM_ADMIN_CHAT_ID"] = "1"
 new = {**it, "kind": "crypto", "symbol": "ZEC", "side": "short", "entry_low": 820, "entry_high": 830, "hard": None}
-s = {"calls": {}, "drafts": {}, "cards": {}, "next": 1, "posts": [{"id": 1, "at": 60000, "text": "short ZEC 820-830", "photo": None}, {"id": 2, "at": 120000, "text": "SL 4H > 840", "photo": None}]}
+s = {"calls": {}, "cards": {}, "testers": {}, "next": 1, "posts": [{"id": 1, "at": 60000, "text": "short ZEC 820-830", "photo": None}, {"id": 2, "at": 120000, "text": "SL 4H > 840", "photo": None}]}
 answers = [[new], RuntimeError("AI down"), [{**new, "action": "update", "call_id": 1, "soft_tf": "4H", "soft_level": 840}]]
 def fake(p, i):
     a = answers.pop(0)
     if isinstance(a, Exception): raise a
     return a
-calls.ask, calls.save_state = fake, lambda s: None
+calls.ask = fake
 calls.catch_up(s)
-assert list(s["drafts"]) == ["1"] and not s["posts"][1].get("read")   # second post failed and waits for a retry
+assert s["calls"]["1"]["status"] == "waiting" and s["calls"]["1"]["cursor"] == 60000 and not s["posts"][1].get("read")
 s["posts"][1]["retry_at"] = 0
 calls.catch_up(s)
-assert list(s["drafts"]) == ["2"] and s["drafts"]["2"]["item"]["soft_level"] == 840 and s["drafts"]["2"]["item"]["posted"] == 60000
+assert list(s["calls"]) == ["1"] and s["calls"]["1"]["soft_level"] == 840 and s["calls"]["1"]["cursor"] == 60000
+tap = lambda who, data: calls.on_tap(s, {"id": "q", "from": {"id": who, "first_name": "T"}, "data": data})
+tap(9, "undo:1")
+assert s["calls"]["1"]["soft_level"] == 840  # a stranger can't undo
+tap(1, "undo:1")
+assert s["calls"]["1"]["soft_level"] is None and "UNDONE" in said[-1]
+# a close can be undone, a new entry replays from the post
+calls.apply(s, {**s["calls"]["1"], "action": "close", "call_id": 1, "price": 800, "unsure": None}, s["posts"][1])
+assert s["calls"]["1"]["status"] == "done"
+tap(1, "undo:1")
+assert s["calls"]["1"]["status"] == "waiting"
+s["calls"]["1"].update(cursor=999 * MIN, status="open")
+calls.apply(s, {**s["calls"]["1"], "action": "update", "call_id": 1, "entry_high": 835, "price": 800, "unsure": None}, s["posts"][1])
+assert s["calls"]["1"]["cursor"] == 60000 and s["calls"]["1"]["status"] == "waiting"
+# a rate limit is not "no such coin"
+import importlib; real = importlib.reload(calls)
+def limited(*a, **k): raise RuntimeError("bybit tickers: Too many visits")
+real.bybit = limited
+try: real.market("ZEC"); assert False
+except RuntimeError: pass
 print("ok")

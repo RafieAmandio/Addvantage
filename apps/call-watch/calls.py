@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Call watch: Anthony's Telegram calls -> confirmed card -> stop and target alerts. PRIVATE TEST.
+"""Call watch: Anthony's Telegram calls -> card -> stop and target alerts. PRIVATE TEST.
 
 Reads the TradeVantage channel (the bot is an admin there) and never posts to it. Everything goes by DM to the testers.
-  1. a channel post (or a message forwarded / typed to the bot by a tester) goes to the Codex CLI, which drafts a card
-  2. a tester taps Confirm, taps Skip, or replies to the card with a correction. Nothing is watched before Confirm
-  3. confirmed calls are followed on Bybit 1-minute candles: fill, wick warning, soft stop (candle CLOSE), hard stop, targets
+  1. a channel post (or a message forwarded / typed to the bot by a tester) goes to the Codex CLI, which reads the call
+  2. the call is watched right away and testers get a card. A misread is fixed by replying to it, Undo, or Stop watching
+  3. calls are followed on Bybit 1-minute candles: fill, wick warning, soft stop (candle CLOSE), hard stop, targets
 Crypto and gold only. Testers: the admin, plus anyone who sends /start and is allowed by the admin.
 
 Env: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, TELEGRAM_CHANNEL_ID, CODEX_HOME, CODEX_MODEL, DATA_DIR.
@@ -36,7 +36,7 @@ def load_state():
     try:
         return json.load(open(STATE))
     except FileNotFoundError:
-        return {"offset": 0, "next": 1, "testers": {}, "posts": [], "drafts": {}, "calls": {}, "cards": {}}
+        return {"offset": 0, "next": 1, "testers": {}, "posts": [], "calls": {}, "cards": {}}
 
 
 def save_state(s):
@@ -59,7 +59,7 @@ def testers(s):
 
 
 def tell(s, text, buttons=None, ref=None):
-    """DM every tester. `ref` ("draft:3", "call:3") lets a reply to the message find what it is about."""
+    """DM every tester. `ref` ("call:3") lets a reply to the message find what it is about."""
     for chat in testers(s):
         try:
             extra = {"reply_markup": {"inline_keyboard": [buttons]}} if buttons else {}
@@ -70,25 +70,17 @@ def tell(s, text, buttons=None, ref=None):
             log("send failed", chat, e)
 
 
-def retire(s, ref, note):
-    """Take the buttons off every copy of a card, so the second tester sees it is settled."""
-    for key, r in list(s["cards"].items()):
-        if r == ref:
-            chat, mid = key.split(":")
-            try:
-                tg("editMessageReplyMarkup", chat_id=int(chat), message_id=int(mid), reply_markup={"inline_keyboard": [[{"text": note, "callback_data": "noop"}]]})
-            except Exception as e:
-                log("edit failed", e)
-
-
 # ---------- prices ----------
 def bybit(path, **params):
-    r = requests.get(f"https://api.bybit.com/v5/market/{path}", params=params, timeout=20)
-    r.raise_for_status()
-    j = r.json()
-    if j["retCode"]:
-        raise RuntimeError(f"bybit {path} {params}: {j['retMsg']}")
-    return j["result"]["list"]
+    for wait in (2, 5, None):
+        r = requests.get(f"https://api.bybit.com/v5/market/{path}", params=params, timeout=20)
+        r.raise_for_status()
+        j = r.json()
+        if not j["retCode"]:
+            return j["result"]["list"]
+        if j["retCode"] != 10006 or wait is None:  # 10006 = rate limit, shared with the other apps on this server
+            raise RuntimeError(f"bybit {path} {params}: {j['retMsg']}")
+        time.sleep(wait)
 
 
 def market(symbol):
@@ -99,8 +91,10 @@ def market(symbol):
     for name in (s + "USDT", "1000" + s + "USDT") if s else ():
         try:
             rows = bybit("tickers", category="linear", symbol=name)
-        except RuntimeError:  # "symbol invalid"
-            continue
+        except RuntimeError as e:
+            if "symbol invalid" in str(e):
+                continue
+            raise  # a rate limit is not "no such coin": let the post be read again
         if rows:
             return name, float(rows[0]["lastPrice"])
     return None
@@ -247,8 +241,9 @@ questions, conditional ideas ("if it closes above X I might"), jokes, results of
 
 action: "new" = he is taking, placing or bidding a trade. "update" = he moves a stop or target of an open call. "close" = he is fully out of an open call.
 For update and close set call_id from OPEN CALLS. A message often leaves the coin out: use the recent messages, the chart pictures and OPEN CALLS to find it.
-He often splits one call over several posts: coin and entry, then the stop, then the target. If the last message adds to a "just posted" call, it is an
-update of that call, never a new one.
+He often splits one call over several posts: coin and entry, then the stop, then the target. If the last message adds to a call he posted
+minutes ago, it is an update of that call, never a new one. Repeating an open call without changing it is no item.
+Your answer goes live without a human check, so return an item only when he clearly takes, changes or closes a trade.
 For update return the full levels as they are AFTER the change, copying what did not change. A partial take profit alone is not a close.
 symbol: plain ticker, e.g. BTC, ZEC, XAU, EURUSD, SPX, or "" if you cannot tell. kind: crypto, gold, or other (forex, indices like SPX and NQ, stocks, oil). side: a bid or limit buy is long. "reshort" is a new short.
 entry_low/entry_high: the entry range, equal for one price, null for a market entry or no stated price.
@@ -330,20 +325,16 @@ def read(s, posts, about=""):
     # A chart is often its own message right before the words.
     pics = [p["photo"] for p in posts if p.get("photo") and last["at"] - p["at"] <= 15 * MIN][-2:]
     keep = ("id", "symbol", "side", "status", "entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")
-    opened = [json.dumps({k: c[k] for k in keep}) for c in s["calls"].values() if c["status"] != "done"]
-    # An unanswered card shares its number with the call it would become, so "SL 4H > 162" posted a minute later finds it.
-    drafts = {k: d["item"] for k, d in s.get("drafts", {}).items() if d["item"]["action"] == "new"}
-    opened += [json.dumps({**{k: i[k] for k in keep if k not in ("id", "status")}, "id": int(n), "status": "just posted"}) for n, i in drafts.items()]
+    opened = [json.dumps({**{k: c[k] for k in keep}, "posted": f"{dt.datetime.fromtimestamp(c['posted'] / 1000, WIB):%d %b %H:%M}" if c.get("posted") else None}) for c in s["calls"].values() if c["status"] != "done"]
     lines = [f"[{dt.datetime.fromtimestamp(p['at'] / 1000, WIB):%d %b %H:%M}]{' [picture]' if p.get('photo') else ''} {p['text']}" for p in posts]
     prompt = PROMPT.replace("{open}", "\n".join(opened) or "none").replace("{posts}", "\n".join(lines) + about)
     with tempfile.TemporaryDirectory() as d:
         items = ask(prompt, [picture(f, d, i) for i, f in enumerate(pics)])
     out = []
     for it in items:
-        draft = drafts.get(str(it["call_id"])) if it["action"] == "update" else None
-        call = draft or s["calls"].get(str(it["call_id"]))
+        call = s["calls"].get(str(it["call_id"]))
         if it["action"] != "new":
-            if not call or call.get("status") == "done":
+            if not call or call["status"] == "done":
                 log("ignored, no such open call", it)
                 if it["kind"] != "other":
                     tell(s, f"Not watched: he {'closed' if it['action'] == 'close' else 'changed'} {it['symbol'] or 'a call'}, but I have no open call for it.\n\nHis post: {last['text'][:500]}")
@@ -361,57 +352,44 @@ def read(s, posts, about=""):
             # An unreadable new stop must never wipe the old one.
             it.update({k: call[k] for k in ("soft_tf", "soft_level", "soft_closes", "hard")})
             it["unsure"] = "I could not read a new stop, so this keeps the old one. " + (it["unsure"] or "")
-        if draft:
-            it.update(action="new", replaces=str(it["call_id"]), call_id=None, posted=draft["posted"])
         out.append(it)
     return out
 
 
-def propose(s, item, post):
-    old = item.pop("replaces", None)
-    if old in s["drafts"]:
-        post = {**post, "text": s["drafts"].pop(old)["post"]["text"] + "\n" + post["text"]}
-        retire(s, f"draft:{old}", "Updated below")
-    did = str(s["next"])
-    s["next"] += 1
-    s["drafts"][did] = {"item": item, "post": post}
-    title = {"new": "New call?", "update": f"Change #{item['call_id']}?", "close": f"Close #{item['call_id']}?"}[item["action"]]
-    text = f"{title}\n{name(item)}"
-    if item["action"] != "close":
-        text += "\n" + describe(item)
-    text += f"\nPrice now: {num(item['price'])}"
-    if item["unsure"]:
-        text += f"\n\nCheck: {item['unsure'].strip()}"
-    text += f"\n\nHis post: {post['text'][:500]}\n\nWrong? Reply with the fix."
-    tell(s, text, [{"text": "Confirm", "callback_data": f"ok:{did}"}, {"text": "Skip", "callback_data": f"no:{did}"}], ref=f"draft:{did}")
+LEVELS = ("entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")
 
 
-def settle(s, did, ok, who):
-    d = s["drafts"].pop(did, None)
-    if not d:
-        return "Already settled"
-    it = d["item"]
-    retire(s, f"draft:{did}", f"{'Confirmed' if ok else 'Skipped'} by {who}")
-    if not ok:
-        return "Skipped"
-    levels = {k: it[k] for k in ("entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")}
+def apply(s, it, post):
+    """Put one item to work right away and tell the testers."""
     if it["action"] == "new":
-        # Watch from when he posted, not from the tap, so a late Confirm misses nothing.
-        start = it["posted"] - it["posted"] % MIN
-        s["calls"][did] = {"id": int(did), "symbol": it["symbol"], "side": it["side"], **levels, "count": 0, "warned": False,
-                           "status": "open" if it["entry_low"] is None else "waiting", "cursor": start}
-        return f"Watching #{did}"
-    c = s["calls"].get(str(it["call_id"]))
-    if not c or c["status"] == "done":
-        tell(s, f"#{it['call_id']} already ended, nothing changed.")
-        return "Already ended"
-    if it["action"] == "close":
-        c["status"] = "done"
-        tell(s, f"{name(c)} (#{c['id']})\nCLOSED by Anthony.")
-        return "Closed"
-    c.update(levels, count=0, warned=False)
-    tell(s, f"{name(c)} (#{c['id']}) updated\n{describe(c)}", ref=f"call:{c['id']}")
-    return "Updated"
+        n = s["next"]
+        s["next"] += 1
+        # Watch from when he posted, so a slow read misses nothing.
+        c = s["calls"][str(n)] = {"id": n, "symbol": it["symbol"], "side": it["side"], **{k: it[k] for k in LEVELS}, "count": 0, "warned": False,
+                                  "status": "open" if it["entry_low"] is None else "waiting", "cursor": it["posted"] - it["posted"] % MIN,
+                                  "posted": it["posted"], "post": post["id"]}
+        title, button = "NEW CALL, now watching", {"text": "Stop watching", "callback_data": f"end:{n}"}
+    else:
+        c = s["calls"][str(it["call_id"])]
+        before = {k: v for k, v in c.items() if k != "before"}
+        before["targets"] = list(c["targets"])
+        if it["action"] == "close":
+            c["status"], title = "done", "CLOSED by Anthony, no longer watching"
+        else:
+            title = "CHANGED, now watching"
+            if (c["entry_low"], c["entry_high"]) != (it["entry_low"], it["entry_high"]) and c.get("posted"):
+                # A different entry is a different fill: replay from the post.
+                c.update(status="open" if it["entry_low"] is None else "waiting", cursor=c["posted"] - c["posted"] % MIN)
+            c.update({k: it[k] for k in LEVELS}, count=0, warned=False)
+        c["before"] = before
+        button = {"text": "Undo", "callback_data": f"undo:{c['id']}"}
+    text = f"{title}\n{name(c)} (#{c['id']})"
+    if it["action"] != "close":
+        text += "\n" + describe(c)
+    text += f"\nPrice now: {num(it['price'])}"
+    if it["unsure"]:
+        text += f"\n\nCheck: {it['unsure'].strip()}"
+    tell(s, f"{text}\n\nHis post: {post['text'][:500]}\n\nWrong? Reply with the fix.", [button], ref=f"call:{c['id']}")
 
 
 # ---------- telegram updates ----------
@@ -426,11 +404,6 @@ def on_channel(s, m):
         return
     p = as_post(m)
     s["posts"] = [x for x in s["posts"] if x["id"] != p["id"]][-14:] + [p]
-    # An edited post replaces its unanswered card.
-    for did, d in list(s["drafts"].items()):
-        if d["post"]["id"] == p["id"] and d["post"].get("channel"):
-            s["drafts"].pop(did)
-            retire(s, f"draft:{did}", "Post was edited")
 
 
 def catch_up(s):
@@ -441,8 +414,10 @@ def catch_up(s):
         if p.get("retry_at", 0) > time.time():
             return  # keep the order: a stop must not be read before its call
         try:
-            for it in read(s, s["posts"][:n + 1]):
-                propose(s, it, {**p, "channel": True})
+            ids = [c["id"] for c in s["calls"].values() if c.get("post") == p["id"] and c["status"] != "done"]
+            about = f"\n\nThe last message was edited after it opened call {ids}. Return an update for what changed, or no items." if ids else ""
+            for it in read(s, s["posts"][:n + 1], about):
+                apply(s, it, p)
             p["read"] = True
         except Exception as e:
             log("read failed", p["id"], e)
@@ -465,7 +440,7 @@ def on_dm(s, m):
             tg("sendMessage", chat_id=chat, text="Request sent. You will get a message once you are allowed.")
         return
     if text.startswith("/start"):
-        tg("sendMessage", chat_id=chat, text="You get a card for every new call. Tap Confirm to start watching it.\nForward or type a call here to add it by hand.\n/calls shows what is being watched.")
+        tg("sendMessage", chat_id=chat, text="New calls are watched as soon as Anthony posts them.\nForward or type a call here to add it by hand.\n/calls shows what is being watched.")
         return
     if text.startswith("/calls"):
         live = [c for c in s["calls"].values() if c["status"] != "done"]
@@ -479,27 +454,12 @@ def on_dm(s, m):
     p = as_post(m)
     ref = s["cards"].get(f"{chat}:{(m.get('reply_to_message') or {}).get('message_id')}", "")
     kind, _, rid = ref.partition(":")
-    about, posts, old = "", [p], None
-    if kind == "draft":
-        old = s["drafts"].get(rid)
-        if not old:
-            tg("sendMessage", chat_id=chat, text="That card is already settled. Reply to the call instead, or use /calls.")
-            return
-        about = f"\n\nThe last message corrects this draft. Return the corrected draft, same action and call_id: {json.dumps(old['item'])}"
-        posts = [old["post"], p]
-    elif kind == "call":
-        about = f"\n\nThe last message is about open call {rid}."
-    items = read(s, posts, about) if p["text"] else []
+    about = f"\n\nThe last message is a tester's note about open call {rid}, often a correction. Return an update of that call." if kind == "call" else ""
+    items = read(s, [p], about) if p["text"] else []
     if not items:
         tg("sendMessage", chat_id=chat, text="I found no crypto or gold call in that.")
-        return
-    if old:
-        s["drafts"].pop(rid)
-        retire(s, ref, "Replaced below")
     for it in items:
-        if old:
-            it["posted"] = old["item"]["posted"]
-        propose(s, it, old["post"] if old else p)
+        apply(s, it, p)
 
 
 def on_tap(s, q):
@@ -507,14 +467,19 @@ def on_tap(s, q):
     verb, _, arg = data.partition(":")
     note = ""
     if who["id"] in testers(s):
-        if verb in ("ok", "no"):
-            note = settle(s, arg, verb == "ok", who.get("first_name", "tester"))
+        c = s["calls"].get(arg)
+        if verb == "undo" and c and c.get("before"):
+            # The old cursor comes back too, so nothing that happened in between is skipped.
+            s["calls"][arg] = c = c["before"]
+            tell(s, f"UNDONE by {who.get('first_name', 'tester')}, watching the old version\n{name(c)} (#{arg})\n{describe(c)}", ref=f"call:{arg}")
+        elif verb == "undo":
+            note = "Already undone"
         elif verb == "end" and s["calls"].get(arg, {}).get("status") in ("open", "waiting"):
             s["calls"][arg]["status"] = "done"
             tell(s, f"{name(s['calls'][arg])} (#{arg})\nNo longer watched, ended by {who.get('first_name', 'tester')}.")
         elif verb == "allow" and who["id"] == int(E("TELEGRAM_ADMIN_CHAT_ID")):
             s["testers"][arg] = True
-            tg("sendMessage", chat_id=int(arg), text="You are in. You get a card for every new call. Tap Confirm to start watching it. /calls shows what is being watched.")
+            tg("sendMessage", chat_id=int(arg), text="You are in. New calls are watched as soon as Anthony posts them. /calls shows what is being watched.")
             note = "Allowed"
     try:
         tg("answerCallbackQuery", callback_query_id=q["id"], text=note)
