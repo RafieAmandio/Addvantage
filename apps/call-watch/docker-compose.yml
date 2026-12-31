@@ -15,6 +15,7 @@ services:
       TELEGRAM_CHANNEL_ID: ${TELEGRAM_CHANNEL_ID}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       CODEX_MODEL: ${CODEX_MODEL}
+      CODEX_EFFORT: ${CODEX_EFFORT}
     volumes:
       - data:/data
       - codex:/codex

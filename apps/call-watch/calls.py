@@ -4,8 +4,8 @@
 Reads the TradeVantage channel (the bot is an admin there) and never posts to it. Everything goes by DM to the testers.
   1. a channel post (or a message forwarded / typed to the bot by a tester) goes to Claude with its chart, which reads the call
   2. the call is watched right away and testers get a card. A misread is fixed by replying to it, Undo, or Stop watching
-  3. calls are followed on Bybit 1-minute candles: fill, wick warning, soft stop (candle CLOSE), hard stop, targets
-Crypto and gold only. Testers: the admin, plus anyone who sends /start and is allowed by the admin.
+  3. calls are followed on 1-minute candles (Bybit for crypto and gold, BingX for the rest): fill, wick warning, soft stop (candle CLOSE), hard stop, targets
+Testers: the admin, plus anyone who sends /start and is allowed by the admin.
 
 Claude reads when ANTHROPIC_API_KEY is set, the Codex CLI otherwise.
 Env: TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_CHAT_ID, TELEGRAM_CHANNEL_ID, CODEX_HOME, CODEX_MODEL, DATA_DIR.
@@ -24,7 +24,13 @@ MIN = 60_000
 TF = {"15m": 15 * MIN, "30m": 30 * MIN, "1H": 60 * MIN, "2H": 120 * MIN, "4H": 240 * MIN,
       "12H": 720 * MIN, "1D": 1440 * MIN, "1W": 7 * 1440 * MIN}
 ALIAS = {"PUMP": "PUMPFUN"}  # Bybit's name differs from the ticker he writes
+# The names he uses -> BingX's display name. Forex pairs and stocks already match.
+BINGX = {**dict.fromkeys(("SPX", "ES", "SPX500", "US500", "SP500", "S&P", "S&P500"), "SP500"), **dict.fromkeys(("NQ", "NDX", "NAS100", "US100", "NASDAQ"), "NASDAQ100"),
+         **dict.fromkeys(("XPT", "XPTUSD", "PLATINUM"), "PLATINUM(XPT)"), **dict.fromkeys(("XAG", "XAGUSD", "SILVER"), "SILVER(XAG)"),
+         **dict.fromkeys(("OIL", "WTI", "USOIL", "CL"), "OIL WTI"), "DXY": "US DOLLAR INDEX (DXY)", "US30": "DOWJONES", "DOW": "DOWJONES"}
+FX = {**{k: f"bx:NCFX{k}2USD-USDT" for k in ("EUR", "GBP", "AUD", "NZD")}, **{k: f"bx:NCFXUSD2{k}-USDT" for k in ("JPY", "CHF", "CAD")}}
 GOLD = {"XAU", "XAUUSD", "GOLD", "XAUUSDT"}
+STALE = 14 * 1440 * MIN  # an unfilled limit, or a trade without a stop, that he has not mentioned for this long
 GOLD_NOTE = "Bybit gold price. OANDA can differ by several dollars."
 
 
@@ -93,48 +99,115 @@ def bybit(path, **params):
         time.sleep(wait)
 
 
-def market(symbol):
-    """'ZEC' -> ('ZECUSDT', last price), or None when Bybit has no USDT perp for it."""
-    s = symbol.upper().replace("/", "").replace("$", "")
-    s = "XAU" if s in GOLD else s.removesuffix(".P").removesuffix("USDT").removesuffix("USD")
-    s = ALIAS.get(s, s)
-    for name in (s + "USDT", "1000" + s + "USDT") if s else ():
-        try:
-            rows = bybit("tickers", category="linear", symbol=name)
-        except RuntimeError as e:
-            if "symbol invalid" in str(e):
-                continue
-            raise  # a rate limit is not "no such coin": let the post be read again
-        if rows:
-            return name, float(rows[0]["lastPrice"])
+def bingx(path, **params):
+    r = requests.get(f"https://open-api.bingx.com/openApi/swap/{path}", params=params, timeout=20)
+    r.raise_for_status()
+    j = r.json()
+    if j["code"]:
+        raise RuntimeError(f"bingx {path} {params}: {j['msg']}")
+    return j["data"]
+
+
+def cross(pair, a, b):
+    """AUDNZD from AUDUSD and NZDUSD: BingX lacks the smaller crosses."""
+    usd = lambda k, x: x if FX[k].endswith("2USD-USDT") else 1 / x
+    return round(usd(pair[:3], a) / usd(pair[3:], b), 5)
+
+
+def price_of(symbol):
+    if symbol.startswith("fx:"):
+        return cross(symbol[3:], *(price_of(FX[k]) for k in (symbol[3:6], symbol[6:])))
+    if symbol.startswith("bx:"):
+        return float(bingx("v2/quote/price", symbol=symbol[3:])["price"])
+    return float(bybit("tickers", category="linear", symbol=symbol)[0]["lastPrice"])
+
+
+def ticker(symbol):
+    """'$ZECUSDT.P' -> 'ZEC', 'ES1!' -> 'ES', 'EURUSD' stays."""
+    s = symbol.upper().replace("/", "").replace("$", "").removesuffix(".P").removesuffix("1!").removesuffix("USDT")
+    return "XAU" if s in GOLD else s
+
+
+def market(symbol, kind="crypto"):
+    """'ZEC' -> ('ZECUSDT', last price), 'SPX' -> ('bx:NCSISP5002USD-USDT', ...), or None when neither exchange has it."""
+    s = ticker(symbol)
+    if not s:
+        return None
+    def on_bybit():
+        coin = ALIAS.get(s, s).removesuffix("USD")
+        for sym in (coin + "USDT", "1000" + coin + "USDT"):
+            try:
+                return sym, price_of(sym)
+            except (RuntimeError, IndexError) as e:
+                if isinstance(e, RuntimeError) and "symbol invalid" not in str(e):
+                    raise  # a rate limit is not "no such coin": let the post be read again
+    if kind != "other" and (found := on_bybit()):
+        return found
+    want = BINGX.get(s, s) if kind == "other" else s
+    for c in bingx("v2/quote/contracts"):
+        if c["displayName"].removesuffix("-USDT").strip().upper() == want and (kind == "other" or not c["symbol"].startswith("NC")):
+            return "bx:" + c["symbol"], price_of("bx:" + c["symbol"])
+    if len(s) == 6 and s[:3] in FX and s[3:] in FX:
+        return "fx:" + s, price_of("fx:" + s)
+    if kind == "other" and s not in BINGX:  # some stocks (STRC) are only on Bybit
+        return on_bybit()
     return None
 
 
 def bars(symbol, start, now):
-    """Finished 1-minute candles from `start`, oldest first: (open time ms, high, low, close)."""
+    """Finished 1-minute candles from `start`, oldest first: (open time ms, high, low, close). Closed markets just have none."""
+    if symbol.startswith("fx:"):
+        a, b = ({r[0]: r[3] for r in bars(FX[k], start, now)} for k in (symbol[3:6], symbol[6:]))
+        px = [(t, cross(symbol[3:], a[t], b[t])) for t in sorted(a.keys() & b.keys())]
+        # ponytail: closes are exact, wicks inside a minute are not seen. Fine for close stops, a hard stop can trigger a minute late.
+        return [(t, max(x, was), min(x, was), x) for (t, x), (_, was) in zip(px, px[:1] + px)]
     out = []
     while start + MIN <= now:
         end = min(start + 999 * MIN, now)
-        rows = bybit("kline", category="linear", symbol=symbol, interval="1", start=start, end=end, limit=1000)
-        out += [(int(r[0]), float(r[2]), float(r[3]), float(r[4])) for r in reversed(rows) if int(r[0]) + MIN <= now]
+        if symbol.startswith("bx:"):
+            rows = [(int(r["time"]), float(r["high"]), float(r["low"]), float(r["close"])) for r in
+                    bingx("v3/quote/klines", symbol=symbol[3:], interval="1m", startTime=start, endTime=end, limit=1000) or []]
+        else:
+            rows = [(int(r[0]), float(r[2]), float(r[3]), float(r[4])) for r in
+                    bybit("kline", category="linear", symbol=symbol, interval="1", start=start, end=end, limit=1000)]
+        out += sorted(r for r in rows if start <= r[0] and r[0] + MIN <= now)
         start = end + MIN - end % MIN
     return out
 
 
 # ---------- watching ----------
-def closes_candle(end, tf):
+def bucket(t, tf):
     # Weeks close Monday 00:00 UTC; the epoch was a Thursday, so shift by four days.
-    return (end - (4 * 1440 * MIN if tf == "1W" else 0)) % TF[tf] == 0
+    return (t - (4 * 1440 * MIN if tf == "1W" else 0)) // TF[tf]
+
+
+def closes_candle(end, tf):
+    return bucket(end, tf) != bucket(end - 1, tf)
 
 
 def step(c, bar):
     """Move one call through one finished 1-minute candle. Changes c, returns alerts [(kind, price, time ms)]."""
-    t, high, low, close = bar
+    t, high, low, close = bar[0], *(x + c.get("basis", 0) for x in bar[1:])
     end, long, out = t + MIN, c["side"] == "long", []
-    c["cursor"] = end
+    c["cursor"], last, c["last"] = end, c.get("last"), [end, close]
     past = lambda price, level: price < level if long else price > level      # against the trade
     worst, best = (low, high) if long else (high, low)
     soft, tf = c["soft_level"], c["soft_tf"]
+
+    def candle_closed(close, end):
+        c["count"] = c["count"] + 1 if past(close, soft) else 0
+        c["warned"] = False
+        if c["count"] >= c["soft_closes"]:
+            was_open, c["status"] = c["status"] == "open", "done"
+            out.append(("soft" if was_open else "void", close, end))
+        elif c["count"]:
+            out.append(("count", close, end))
+
+    # Forex and indices pause: a candle that ended while the market was shut closed at the last price before it.
+    if soft is not None and last and not closes_candle(last[0], tf) and bucket(last[0], tf) != bucket(t, tf):
+        candle_closed(last[1], last[0])
+        if c["status"] == "done":
+            return out
 
     just_filled = False
     if c["status"] == "open" and c.get("fill") is None:
@@ -142,7 +215,7 @@ def step(c, bar):
     if c["status"] == "waiting" and (low <= c["entry_high"] if long else high >= c["entry_low"]):
         c["status"], just_filled = "open", True
         c["fill"] = c["entry_high"] if long else c["entry_low"]
-        out.append(("filled", c["entry_high"] if long else c["entry_low"], end))
+        out.append(("filled", c["fill"], end))
 
     # Same minute touches stop and target: the stop counts first.
     if c["hard"] is not None and c["status"] == "open" and (worst == c["hard"] or past(worst, c["hard"])):
@@ -151,13 +224,9 @@ def step(c, bar):
 
     if soft is not None:
         if closes_candle(end, tf):
-            c["count"] = c["count"] + 1 if past(close, soft) else 0
-            c["warned"] = False
-            if c["count"] >= c["soft_closes"]:
-                was_open, c["status"] = c["status"] == "open", "done"
-                return out + [("soft" if was_open else "void", close, end)]
-            if c["count"]:
-                out.append(("count", close, end))
+            candle_closed(close, end)
+            if c["status"] == "done":
+                return out
         elif not c["warned"] and past(worst, soft):
             c["warned"] = True
             out.append(("wick", worst, end))
@@ -167,6 +236,10 @@ def step(c, bar):
         for x in [x for x in c["targets"] if (best >= x if long else best <= x)]:
             c["targets"].remove(x)
             out.append(("target", x, end))
+    if c["status"] == "waiting" or (c["hard"] is None and soft is None):
+        if end - c.get("heard", end) > STALE:
+            c["status"] = "done"
+            out.append(("stale", close, end))
     return out
 
 
@@ -178,6 +251,8 @@ def num(x):
 
 
 def name(c):
+    if c.get("label"):
+        return f"{c['label']} {c['side']}"
     coin = c["symbol"].removesuffix("USDT").removeprefix("1000")
     return {v: k for k, v in ALIAS.items()}.get(coin, coin) + " " + c["side"]
 
@@ -210,16 +285,20 @@ def card_lines(c, old=None):
             out.append(f"{label}: " + (f"<s>{was}</s> " if was and was != f(c) else "") + f"<b>{f(c) or 'none'}</b>")
     if c["hard"] is None and c["soft_level"] is not None:
         out.append("<i>No hard stop, size smaller</i>")
-    return out + ([f"<i>{GOLD_NOTE}</i>"] if c["symbol"] == "XAUUSDT" else [])
+    return out + ([f"<i>{GOLD_NOTE}</i>"] if c["symbol"] == "XAUUSDT" and not c.get("basis") else [])
+
+
+def gain(c, price):
+    if not c.get("fill"):
+        return ""
+    pct = (price / c["fill"] - 1) * (100 if c["side"] == "long" else -100)
+    return f"\n<b>{pct:+.2f}%</b> from {num(c['fill'])}, before leverage"
 
 
 def alert_text(c, kind, price, when):
     side, n = "below" if c["side"] == "long" else "above", name(c)
     clock = lambda ms: f"{dt.datetime.fromtimestamp(ms / 1000, WIB):%H:%M}"
-    result = ""
-    if c.get("fill"):
-        pct = (price / c["fill"] - 1) * (100 if c["side"] == "long" else -100)
-        result = f"\n<b>{pct:+.2f}%</b> from {num(c['fill'])}, before leverage"
+    result = gain(c, price)
     level = num(c["soft_level"])
     if kind == "wick":
         off = 4 * 1440 * MIN if c["soft_tf"] == "1W" else 0
@@ -231,8 +310,9 @@ def alert_text(c, kind, price, when):
         "count": f"⚠️ <b>{n}, {c['count']} of {c['soft_closes']} closes</b>\n{c['soft_tf']} closed at {num(price)}, {side} {level}\nStill in",
         "soft": f"🛑 <b>{n} stopped</b>\n{c['soft_tf']} closed at {num(price)}, {side} {level}{result}",
         "void": f"✖️ <b>{n} cancelled</b>\nNever filled. {c['soft_tf']} closed at {num(price)}, {side} {level}",
+        "stale": f"💤 <b>{n}, no longer watched</b>\n{'It has no stop' if c.get('fill') else 'It never filled'} and Anthony has not mentioned it for 14 days",
         "hard": f"🛑 <b>{n} stopped</b>\nHard stop {num(price)} hit{result}",
-        "target": f"🎯 <b>{n} hit {num(price)}</b>{result}\nStop still on: {stop_text(c)}",
+        "target": f"🎯 <b>{n} hit {num(price)}</b>{result}" + ("" if c["hard"] is None and c["soft_level"] is None else f"\nStop still on: {stop_text(c)}"),
     }[kind] + f"\n<i>{dt.datetime.fromtimestamp(when / 1000, WIB):%d %b %H:%M}</i>"
 
 
@@ -241,7 +321,10 @@ def tick(s):
     for c in list(s["calls"].values()):
         if c["status"] == "done" or c["cursor"] + MIN > now:
             continue
-        for bar in bars(c["symbol"], c["cursor"], now):
+        got = bars(c["symbol"], c["cursor"], now)
+        if not got and c["symbol"][:3] in ("bx:", "fx:") and now - c["cursor"] > 120 * MIN:
+            c["cursor"] = now - now % MIN - 60 * MIN  # market shut: stop asking for the whole weekend again
+        for bar in got:
             for kind, price, when in step(c, bar):
                 log("event", c["id"], c["symbol"], kind, price)
                 tell(s, alert_text(c, kind, price, when), ref=f"call:{c['id']}")
@@ -253,17 +336,19 @@ def tick(s):
 # ---------- reading posts ----------
 NUM = {"type": ["number", "null"]}
 FIELDS = {
-    "action": {"type": "string", "enum": ["new", "update", "close", "comment"]},
+    "action": {"type": "string", "enum": ["new", "update", "partial", "close", "comment"]},
     "call_id": {"type": ["integer", "null"]},
     "symbol": {"type": "string"},
     "kind": {"type": "string", "enum": ["crypto", "gold", "other"]},
     "side": {"type": "string", "enum": ["long", "short"]},
+    "in_position": {"type": "boolean"},
     "entry_low": NUM, "entry_high": NUM,
     "soft_tf": {"type": ["string", "null"], "enum": [*TF, None]},
     "soft_level": NUM, "soft_closes": {"type": "integer"},
     "hard": NUM,
     "targets": {"type": "array", "items": {"type": "number"}},
     "chart": {"type": ["string", "null"]},
+    "chart_price": NUM,
     "unsure": {"type": ["string", "null"]},
 }
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {
@@ -271,18 +356,26 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["items"]
 
 PROMPT = """You turn a trader's Telegram posts (English mixed with Indonesian) into structured trade calls. Do not run commands. Answer with the JSON only.
 
-Return one item per trade the LAST message opens, changes, closes or comments on. Return {"items": []} for everything else: opinions, news, lessons,
-questions, conditional ideas ("if it closes above X I might"), jokes, results of trades that are not in OPEN CALLS.
+Return one item per trade the LATEST message opens, changes, closes or comments on. Return {"items": []} for everything else: opinions, news, lessons,
+questions, jokes, plans that wait for something ("if it closes above X I might", "ETH reclaim 2500 gw gas", "kalo sweep gw masuk", "siap2", "might try a long"), results of trades that are not in OPEN CALLS,
+class recaps and summaries of earlier ideas, and setups he shows but does not take: "not taking it", "good at skipping trades", "nevermind, RR is not there", "missed this", "if someone
+spotted this", "my target would be", "menarik", "look at this low", a chart to explain how he thinks.
+A setup he just told people not to take stays untaken when he posts its chart again.
+If he says that about a call in OPEN CALLS that has not filled ("dont take this", "trade invalid", "cancel"), it is a "close" of that call.
 
 action: "new" = he is taking, placing or bidding a trade. "update" = he moves a stop or target of an open call. "close" = he is fully out of an open call.
-"comment" = he says something about the coin or trade of an open call that someone holding it would want to know (doubt, "looks bad", thinking of getting out,
-more confident) without clearly changing or closing it. When unsure between close and comment, use comment. Not for posts about another coin or general lessons.
-For update, close and comment set call_id from OPEN CALLS. A message often leaves the coin out: use the recent messages, the chart pictures and OPEN CALLS to find it.
+"partial" = he took some profit or cut some size and keeps the rest ("took half", "TP 1", "reduced").
+"comment" = a warning about an open call that would make someone holding it think again: "looks bad", "might cut early", "don't like this". Never for cheering
+("nice", "easy"), a profit screenshot of a call already open, "will add", a chart lesson, or news. If in doubt whether it is a warning, no item.
+A trade he is clearly in but that is not in OPEN CALLS (he moves its stop, adds to it, or shows it on a profit card) is "new" with in_position true.
+Taking profit on, commenting on or closing a trade that is not in OPEN CALLS is no item.
+in_position: true when he already holds it: a market entry, "filled", or a profit card with a current price. False for limits, bids and planned entries.
+For update, partial, close and comment set call_id from OPEN CALLS. A message often leaves the coin out: use the recent messages, the chart pictures and OPEN CALLS to find it, and check that the numbers fit that coin's price. If no coin fits, symbol is "".
 He often splits one call over several posts: coin and entry, then the stop, then the target. If the last message adds to a call he posted
 minutes ago, it is an update of that call, never a new one. Repeating an open call without changing it is no item.
-Your answer goes live without a human check, so return an item only when he clearly takes, changes or closes a trade, or comments on an open call.
-For update return the full levels as they are AFTER the change, copying what did not change. A partial take profit alone is not a close.
-symbol: plain ticker, e.g. BTC, ZEC, XAU, EURUSD, SPX, or "" if you cannot tell. kind: crypto, gold, or other (forex, indices like SPX and NQ, stocks, oil). side: a bid or limit buy is long. "reshort" is a new short.
+Your answer goes live without a human check, so return an item only when he clearly takes, changes or closes a trade, or warns about an open call.
+For update return the full levels as they are AFTER the change, copying what did not change.
+symbol: plain ticker, e.g. BTC, ZEC, XAU, EURUSD, SPX, or "" if you cannot tell. Fix obvious typos (BNBA is BNB). When the chart is the futures contract write ES or NQ, not SPX or NDX. kind: crypto, gold, or other (forex, indices like SPX and NQ, stocks, oil). side: a bid or limit buy is long. "reshort" is a new short.
 entry_low/entry_high: the entry range, equal for one price, null for a market entry or no stated price.
 Stops: a soft stop triggers only when a candle CLOSES past a level: "SL 4H < 92", "SL 1H close below 59", "stop when 4H above 840".
 Put it in soft_tf + soft_level, and soft_closes = how many candles in a row (normally 1; "2x 4H candle below 67" is 2).
@@ -291,19 +384,28 @@ Numbers: write full prices. He shortens them: BTC "84.8" or "77K" is 84800 or 77
 
 Charts: always read the attached pictures, they carry what the words leave out. Take the coin and timeframe from the header or footer, and prices from
 labels first (boxed prices on the axis, the exchange's entry and stop lines), then by placing a line between axis numbers. "below red", "above blue" or
-"this level" is the line of that color on the chart. A long/short position box has its entry in the middle, the stop at the end of the red part and the
-target at the end of the green part. A level placed by eye goes in, with "about" and the reason in unsure. Never invent a level that is in neither the
-words nor the chart. A picture alone can open, change or close a trade only when it shows his own position or order. A plain price chart does not.
+"this level" is the line of that color on the chart. A position box has its entry where its two parts meet. His colors: a LONG has a green part on top (ends at
+the target) and a red part below (ends at the stop). A SHORT has a BLUE part on top (ends at the STOP) and a GREY part below (ends at the TARGET). Blue on top of
+grey is always a short, never a long. Grey over grey is a short too. The thin part is normally the stop. A level placed by eye goes in, with "about" and the reason in unsure. Never invent a level that is in neither the
+words nor the chart. chart_price: the current price printed on the chart or card (the live price label, or C in the header), but only when the chart's printed time is within 15 minutes
+of the message or it is a live position card. Else null.
+A picture alone can open, change or close a trade only when it shows his own position or order. A plain price chart does not.
 An exchange profit card shows his real position: coin, side and entry price. "Exit Price" on it means that trade is closed; "Current" or "Last Price" means it is still open.
 When a chart of one coin comes right before or with some words, the words are about that coin.
+A picture in an earlier message counts only when the latest message is about it. A position card or position box in the latest message always counts, whatever the words say.
 chart: when a picture matters to the item, one short plain sentence on what it shows for this trade, else null.
 unsure: one short plain sentence on what a human must check (unreadable level, coin guessed from context), else null.
 
-OPEN CALLS:
+"""
+
+CONTEXT = """OPEN CALLS:
 {open}
 
-RECENT MESSAGES (oldest first, the last one is the one to read):
-{posts}
+EARLIER MESSAGES (already handled, only here to explain the latest one; never return an item for them):
+{earlier}
+
+LATEST MESSAGE (the only one to read):
+{latest}
 """
 
 
@@ -323,21 +425,28 @@ def ask_claude(prompt, images):
         model=E("CLAUDE_MODEL") or "claude-opus-5-6", max_tokens=16000,
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": [*content, {"type": "text", "text": prompt}]}])
+        system=PROMPT, messages=[{"role": "user", "content": [*content, {"type": "text", "text": prompt}]}])
     log("claude", r.model, "in", r.usage.input_tokens, "out", r.usage.output_tokens)
     if r.stop_reason != "end_turn":
         raise RuntimeError(f"claude stopped: {r.stop_reason}")
     return json.loads(next(b.text for b in reversed(r.content) if b.type == "text"))["items"]
 
 
+# Codex ships a coding agent's tools and instructions with every request. Off: a read costs a third of the tokens.
+LEAN = ["-c", "web_search=disabled", *[a for f in ("shell_tool", "unified_exec", "apps", "plugins", "multi_agent", "image_generation", "browser_use", "computer_use",
+                                                   "goals", "view_image", "skill_search", "tool_suggest", "sleep_tool") for a in ("--disable", f)]]
+
+
 def ask_codex(prompt, images):
     with tempfile.TemporaryDirectory() as d:
-        schema, out = os.path.join(d, "schema.json"), os.path.join(d, "out.json")
+        schema, rules, out = (os.path.join(d, n) for n in ("schema.json", "rules.md", "out.json"))
         with open(schema, "w") as f:
             json.dump(SCHEMA, f)
+        with open(rules, "w") as f:
+            f.write(PROMPT)
         # Only what Codex needs: the bot token stays out of its environment.
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "CODEX_HOME")}
-        r = subprocess.run(["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "-c", "model_reasoning_effort=low", "-C", d, "--output-schema", schema, "-o", out,
+        r = subprocess.run(["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "--ephemeral", *LEAN, "-c", "model_reasoning_effort=" + (E("CODEX_EFFORT") or "medium"), "-c", f"model_instructions_file={rules}", "-C", d, "--output-schema", schema, "-o", out,
                             *(["-m", E("CODEX_MODEL")] if E("CODEX_MODEL") else []), "-", *[a for i in images for a in ("-i", i)]],
                            input=prompt, text=True, capture_output=True, timeout=240, env=env)
         if r.returncode or not os.path.exists(out):
@@ -346,10 +455,11 @@ def ask_codex(prompt, images):
 
 
 def rescale(x, price):
-    """He writes BTC 84.8 for 84,800. If a level is 5x or more off the market, move the decimal point to the nearest fit."""
+    """He writes BTC 84.8 for 84,800. He also types 0..46 for 0.0046. Any other gap means the wrong coin, so it stays as it is."""
     if not x or x <= 0 or 0.2 < x / price < 5:
         return x
-    return float(f"{x * 10 ** round(math.log10(price / x)):.10g}")
+    p = round(math.log10(price / x))
+    return float(f"{x * 10 ** p:.10g}") if p == 3 or p < 0 else x
 
 
 def clean(item, mk, posted):
@@ -377,6 +487,22 @@ def clean(item, mk, posted):
     return c
 
 
+def is_history(it):
+    """An old chart shown again: the price is already past its target or its hard stop."""
+    way = 1 if it["side"] == "long" else -1
+    done = it["targets"] and all((it["price"] - x) * way >= 0 for x in it["targets"])
+    return bool(done or (it["hard"] is not None and (it["price"] - it["hard"]) * way <= 0))
+
+
+def same_trade(s, it):
+    """The live call this "new" one repeats: same market and side, entry within 1.5%. A position card always is the open one: exchanges keep one position per side."""
+    for c in s["calls"].values():
+        if c["status"] != "done" and (c["symbol"], c["side"]) == (it["symbol"], it["side"]):
+            mine, his = c.get("fill") or c["entry_low"] or it["price"], it["entry_low"] or it["price"]
+            if (it["in_position"] and c["status"] == "open") or abs(his / mine - 1) < 0.015 or (c["entry_low"] and c["entry_low"] <= his <= c["entry_high"]):
+                return c
+
+
 def picture(file_id, d, i):
     f = tg("getFile", file_id=file_id)
     r = requests.get(f"https://api.telegram.org/file/bot{E('TELEGRAM_BOT_TOKEN')}/{f['file_path']}", timeout=60)
@@ -387,6 +513,16 @@ def picture(file_id, d, i):
     return p
 
 
+def with_ids(s, items):
+    """"Out of shorts": the reader names the trades but may leave their numbers out. Find them by market and side; a close closes every match."""
+    live = {k: c for k, c in s["calls"].items() if c["status"] != "done"}
+    out = []
+    for it in items:
+        same = [] if it["action"] == "new" or str(it["call_id"]) in live else [c["id"] for c in live.values() if c["side"] == it["side"] and (c.get("label") or ticker(c["symbol"])) == ticker(it["symbol"])]
+        out += [{**it, "call_id": i} for i in (same if it["action"] == "close" else same[-1:])] or [it]
+    return out
+
+
 def read(s, posts, about=""):
     """Posts (oldest first) -> cleaned items for markets we can watch."""
     last = posts[-1]
@@ -394,35 +530,63 @@ def read(s, posts, about=""):
     pics = [p for p in posts if p.get("photo") and last["at"] - p["at"] <= 15 * MIN][-3:]
     label = lambda p: f" [picture {pics.index(p) + 1}]" if p in pics else " [old picture]" if p.get("photo") else ""
     keep = ("id", "symbol", "side", "status", "entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")
-    opened = [json.dumps({**{k: c[k] for k in keep}, "posted": f"{dt.datetime.fromtimestamp(c['posted'] / 1000, WIB):%d %b %H:%M}" if c.get("posted") else None}) for c in s["calls"].values() if c["status"] != "done"]
+    opened = [json.dumps({**{k: c[k] for k in keep}, "symbol": c.get("label") or c["symbol"], "posted": f"{dt.datetime.fromtimestamp(c['posted'] / 1000, WIB):%d %b %H:%M}" if c.get("posted") else None}) for c in s["calls"].values() if c["status"] != "done"]
     lines = [f"[{dt.datetime.fromtimestamp(p['at'] / 1000, WIB):%d %b %H:%M}]{label(p)} {p['text']}" for p in posts]
-    prompt = PROMPT.replace("{open}", "\n".join(opened) or "none").replace("{posts}", "\n".join(lines) + about)
+    prompt = CONTEXT.replace("{open}", "\n".join(opened) or "none").replace("{earlier}", "\n".join(lines[:-1]) or "none").replace("{latest}", lines[-1] + about)
     with tempfile.TemporaryDirectory() as d:
         items = ask(prompt, [picture(p["photo"], d, i) for i, p in enumerate(pics)])
-    out = []
-    for it in items:
+    out, retold = [], set()
+    for it in with_ids(s, items):
         call = s["calls"].get(str(it["call_id"]))
         if it["action"] != "new":
             if not call or call["status"] == "done":
                 log("ignored, no such open call", it)
-                if it["kind"] != "other" and it["action"] != "comment":
+                if it["action"] in ("update", "close"):
                     tell(s, f"❔ <b>Not watched</b>\nHe {'closed' if it['action'] == 'close' else 'changed'} {html.escape(it['symbol']) or 'a call'}, but I have no open call for it.\n{quote(last['text'])}")
                 continue
             it["symbol"], it["side"] = call["symbol"], call["side"]
-        elif it["kind"] == "other":  # SPX is the index, never the SPX6900 coin
-            log("skipped, not crypto or gold", it["symbol"])
-            continue
-        mk = market(it["symbol"])
+            it["label"], mk = call.get("label"), (call["symbol"], price_of(call["symbol"]))
+        else:  # "other" keeps SPX the index, never the SPX6900 coin
+            it["label"], mk = ticker(it["symbol"]), market(it["symbol"], it["kind"])
         if not mk:
-            tell(s, f"❔ <b>Not watched</b>\n{'No Bybit price for ' + html.escape(it['symbol']) if it['symbol'] else 'I can’t tell which coin this is'}. Type the call here to add it.\n{quote(last['text'])}")
+            tell(s, f"❔ <b>Not watched</b>\n{'No price feed for ' + html.escape(it['symbol']) if it['symbol'] else 'I can’t tell what he is trading'}. Type the call here to add it.\n{quote(last['text'])}")
             continue
+        # Futures sit 10 to 60 points off the index feed, OANDA gold a few dollars off Bybit. His chart shows the gap, and his levels are in his prices.
+        seen, gaps = it["chart_price"], s.setdefault("basis", {})
+        if mk[0][:3] in ("bx:", "fx:") or mk[0] == "XAUUSDT":
+            if seen and abs(seen / mk[1] - 1) < 0.015:
+                gaps[mk[0]] = seen - mk[1]
+            mk = mk[0], mk[1] + gaps.get(mk[0], 0)
         it = clean(it, mk, last["at"])
+        it["basis"] = gaps.get(mk[0], 0)
         if it["action"] == "update" and it["soft_level"] is None and it["hard"] is None:
             # An unreadable new stop must never wipe the old one.
             it.update({k: call[k] for k in ("soft_tf", "soft_level", "soft_closes", "hard")})
             it["unsure"] = "I could not read a new stop, so this keeps the old one. " + (it["unsure"] or "")
+        levels = [it[k] for k in ("entry_low", "soft_level", "hard") if it[k]]
+        if it["action"] in ("new", "update") and any(not 0.4 < x / it["price"] < 2.5 for x in levels):
+            tell(s, f"❔ <b>Not watched</b>\n{', '.join(map(num, levels))} does not fit {html.escape(it['label'] or it['symbol'])} at {num(it['price'])}. Type the call here to add it.\n{quote(last['text'])}")
+            continue
+        if it["action"] == "new" and is_history(it):
+            log("ignored, already played out", it["symbol"])
+            continue
+        twin = it["action"] == "new" and same_trade(s, it)
+        if twin:
+            retold.add(twin["id"])
+            # He retells trades. The same one is never opened twice; a stop or target that is new to us is added to it.
+            if it["soft_level"] is None:
+                it.update({k: twin[k] for k in ("soft_tf", "soft_level", "soft_closes")})
+            if it["hard"] is None and it["soft_level"] == twin["soft_level"]:
+                it["hard"] = twin["hard"]
+            mine = twin.get("fill") or twin["entry_low"]
+            if not (it["in_position"] and it["entry_low"] and (not mine or abs(it["entry_low"] / mine - 1) > 0.005)):  # he added: his average moved
+                it.update(entry_low=twin["entry_low"], entry_high=twin["entry_high"])
+            it.update(action="update", call_id=twin["id"], targets=it["targets"] or list(twin["targets"]))
+        if it["action"] == "update" and all(it[k] == (twin or call)[k] for k in LEVELS) and (twin or not it["unsure"]):
+            continue  # nothing changed
         out.append(it)
-    return out
+    # "Closed BTC at 77.7, reopened 78.4" about a call we already have is a recap, not a close.
+    return [it for it in out if not (it["action"] == "close" and it["call_id"] in retold)]
 
 
 LEVELS = ("entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "hard", "targets")
@@ -430,29 +594,35 @@ LEVELS = ("entry_low", "entry_high", "soft_tf", "soft_level", "soft_closes", "ha
 
 def apply(s, it, post):
     """Put one item to work right away and tell the testers."""
-    if it["action"] == "comment":
+    if it["action"] != "new":
+        s["calls"][str(it["call_id"])].update(heard=post.get("at", 0) or int(time.time() * 1000), basis=it.get("basis", 0))
+    if it["action"] in ("comment", "partial"):
         c = s["calls"][str(it["call_id"])]
-        chart = f"\n<i>Chart: {html.escape(it['chart'])}</i>" if it.get("chart") else ""
-        tell(s, f"💬 <b>Anthony on {name(c)}</b>\n{quote(post['text'])}{chart}\nNot a clear exit, still watching\nStop: <b>{stop_text(c)}</b>\nNow: {num(it['price'])}",
+        head = f"💬 <b>Anthony on {name(c)}</b>" if it["action"] == "comment" else f"💰 <b>Anthony took some profit on {name(c)}</b>{gain(c, it['price'])}"
+        tail = "Not an exit, still watching" if it["action"] == "comment" else "Still watching the rest"
+        tell(s, f"{head}\n{quote(post['text'])}\n{tail}\nStop: <b>{stop_text(c)}</b>\nNow: {num(it['price'])}",
              [{"text": "Stop watching", "callback_data": f"end:{c['id']}"}], ref=f"call:{c['id']}")
         return
     if it["action"] == "new":
         n = s["next"]
         s["next"] += 1
         # Watch from when he posted, so a slow read misses nothing.
-        c = s["calls"][str(n)] = {"id": n, "symbol": it["symbol"], "side": it["side"], **{k: it[k] for k in LEVELS}, "count": 0, "warned": False,
-                                  "status": "open" if it["entry_low"] is None else "waiting", "cursor": it["posted"] - it["posted"] % MIN,
-                                  "posted": it["posted"], "post": post["id"]}
+        c = s["calls"][str(n)] = {"id": n, "symbol": it["symbol"], "label": it["label"], "side": it["side"], **{k: it[k] for k in LEVELS}, "count": 0, "warned": False,
+                                  "status": "open" if it["entry_low"] is None or it["in_position"] else "waiting", "fill": it["entry_low"] if it["in_position"] else None, "cursor": it["posted"] - it["posted"] % MIN,
+                                  "posted": it["posted"], "heard": it["posted"], "basis": it.get("basis", 0), "post": post["id"]}
         before, title, button = None, f"{'🟢' if c['side'] == 'long' else '🔴'} <b>{name(c).upper()}</b>", {"text": "Stop watching", "callback_data": f"end:{n}"}
     else:
         c = s["calls"][str(it["call_id"])]
         before = {k: v for k, v in c.items() if k != "before"}
         before["targets"] = list(c["targets"])
         if it["action"] == "close":
-            c["status"], title = "done", f"🏁 <b>Anthony closed {name(c)}</b>"
+            title = f"🏁 <b>Anthony closed {name(c)}</b>" if c["status"] == "open" else f"✖️ <b>Anthony dropped {name(c)}</b>\nIt never filled"
+            c["status"] = "done"
         else:
             title = f"✏️ <b>{name(c)} changed</b>"
-            if (c["entry_low"], c["entry_high"]) != (it["entry_low"], it["entry_high"]) and c.get("posted"):
+            if it["in_position"] and it["entry_low"]:
+                c.update(status="open", fill=it["entry_low"])  # his real entry, seen on a card: nothing to replay
+            elif (c["entry_low"], c["entry_high"]) != (it["entry_low"], it["entry_high"]) and c.get("posted"):
                 # A different entry is a different fill: replay from the post.
                 c.update(status="open" if it["entry_low"] is None else "waiting", cursor=c["posted"] - c["posted"] % MIN, fill=None)
             c.update({k: it[k] for k in LEVELS}, count=0, warned=False)
@@ -462,10 +632,10 @@ def apply(s, it, post):
     if it["action"] != "close":
         lines += card_lines(c, before)
     lines.append(f"Now: {num(it['price'])}")
-    if it["action"] == "close" and c.get("fill"):
-        lines.append(f"<b>{(it['price'] / c['fill'] - 1) * (100 if c['side'] == 'long' else -100):+.2f}%</b> from {num(c['fill'])}, before leverage")
+    if it["action"] == "close" and gain(c, it["price"]):
+        lines.append(gain(c, it["price"]).strip())
     if it.get("chart"):
-        lines.append(f"<i>Chart: {html.escape(it['chart'])}</i>")
+        lines.append("<i>Read from his chart</i>")
     if it["unsure"] and it["action"] != "close":
         lines.append(f"⚠️ Check: {html.escape(it['unsure'].strip())}")
     tell(s, "\n".join(lines) + "\n" + quote(post["text"]), [button], ref=f"call:{c['id']}")
@@ -537,7 +707,7 @@ def on_dm(s, m):
     about = f"\n\nThe last message is a tester's note about open call {rid}, often a correction. Return an update of that call." if kind == "call" else ""
     items = read(s, [p], about)
     if not items:
-        tg("sendMessage", chat_id=chat, text="I found no crypto or gold call in that.")
+        tg("sendMessage", chat_id=chat, text="I found no call in that.")
     for it in items:
         apply(s, it, p)
 
