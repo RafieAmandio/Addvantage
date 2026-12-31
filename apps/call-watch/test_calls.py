@@ -35,6 +35,11 @@ assert kinds(c, (0, 820, 799, 805), (MIN, 806, 798, 800), (last, 845, 800, 842))
 c = call("long", entry_low=61.5, entry_high=61.5, soft_level=57.5, targets=[65.0], status="waiting")
 assert kinds(c, (0, 66, 62, 63), (MIN, 66, 61, 64), (2 * MIN, 65, 62, 64)) == ["filled", "target"]
 assert kinds(call(entry_low=850.0, entry_high=850.0, status="waiting"), (last, 845, 830, 841)) == ["void"]
+# the result is measured from the fill, and points the right way for a short
+c = call(entry_low=0.0035, entry_high=0.0036, soft_tf="1H", soft_level=0.0036, status="waiting")
+ev = [e for b in ((0, 0.0035, 0.0034, 0.0035), (59 * MIN, 0.0037, 0.0035, 0.003637)) for e in step(c, b)]
+assert [k for k, *_ in ev] == ["filled", "soft"] and "-3.91%" in calls.alert_text(c, *ev[-1])
+assert calls.name({"symbol": "PUMPFUNUSDT", "side": "short"}) == "PUMP short"
 # weekly candles close Monday 00:00 UTC (28 Dec 2026 is a Monday)
 assert closes_candle(1798416000000, "1W") and not closes_candle(1798416000000 + TF["1D"], "1W")
 # shortened prices
@@ -43,7 +48,7 @@ it = dict(action="new", call_id=None, symbol="BTC", side="short", entry_low=83, 
 c = clean(it, ("BTCUSDT", 81000.0), 0)
 assert (c["entry_low"], c["entry_high"], c["hard"]) == (81100, 83000, 80000) and "wrong side" in c["unsure"]
 # an update with no readable stop keeps the old stop
-calls.market, calls.ask = lambda s: ("ZECUSDT", 793.0), lambda p, i: [{**it, "action": "update", "call_id": 1, "kind": "crypto", "entry_low": None, "entry_high": None, "hard": None, "soft_tf": "1H"}]
+calls.market, calls.ask = lambda s: ("ZECUSDT", 793.0), lambda p, i: [{**it, "action": "update", "call_id": 1, "kind": "crypto", "chart": None, "entry_low": None, "entry_high": None, "hard": None, "soft_tf": "1H"}]
 u = read({"calls": {"1": call()}}, [{"id": 1, "at": 0, "text": "move SL to 1H below", "photo": None}])[0]
 assert (u["soft_tf"], u["soft_level"]) == ("4H", 840.0) and "keeps the old one" in u["unsure"]
 # a split call: watched at once, the later stop updates the same call, a failed read is retried, Undo brings the old version back
@@ -68,7 +73,7 @@ tap = lambda who, data: calls.on_tap(s, {"id": "q", "from": {"id": who, "first_n
 tap(9, "undo:1")
 assert s["calls"]["1"]["soft_level"] == 840  # a stranger can't undo
 tap(1, "undo:1")
-assert s["calls"]["1"]["soft_level"] is None and "UNDONE" in said[-1]
+assert s["calls"]["1"]["soft_level"] is None and "undone" in said[-1]
 # a close can be undone, a new entry replays from the post
 calls.apply(s, {**s["calls"]["1"], "action": "close", "call_id": 1, "price": 800, "unsure": None}, s["posts"][1])
 assert s["calls"]["1"]["status"] == "done"
@@ -77,6 +82,10 @@ assert s["calls"]["1"]["status"] == "waiting"
 s["calls"]["1"].update(cursor=999 * MIN, status="open")
 calls.apply(s, {**s["calls"]["1"], "action": "update", "call_id": 1, "entry_high": 835, "price": 800, "unsure": None}, s["posts"][1])
 assert s["calls"]["1"]["cursor"] == 60000 and s["calls"]["1"]["status"] == "waiting"
+# a remark is passed on and changes nothing
+was = dict(s["calls"]["1"])
+calls.apply(s, {**was, "action": "comment", "call_id": 1, "price": 800, "unsure": None}, {"id": 3, "text": "ZEC looks bad"})
+assert s["calls"]["1"] == was and "ZEC looks bad" in said[-1]
 # a rate limit is not "no such coin"
 import importlib; real = importlib.reload(calls)
 def limited(*a, **k): raise RuntimeError("bybit tickers: Too many visits")
