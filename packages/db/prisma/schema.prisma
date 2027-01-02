@@ -270,6 +270,26 @@ model VideoModule {
   @@map("video_modules")
 }
 
+// Public blog at /blog. `body` is the editor's document (Tiptap JSON), charts and their drawings included.
+model BlogPost {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug           String    @unique
+  title          String    @default("")
+  subtitle       String    @default("")
+  coverUrl       String?   @map("cover_url")
+  coverChart     Json?     @map("cover_chart")
+  author         String    @default("TradeVantage")
+  body           Json
+  readingMinutes Int       @default(1) @map("reading_minutes")
+  published      Boolean   @default(false)
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([published, publishedAt(sort: Desc)], map: "blog_posts_published_idx")
+  @@map("blog_posts")
+}
+
 // VIP class recaps: a branded PDF on Google Drive, embedded via /preview.
 model ClassReport {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

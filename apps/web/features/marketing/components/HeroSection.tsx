@@ -32,6 +32,9 @@ export function MarketingNav({ home = "" }: { home?: "" | "/" }) {
                 {l}
               </a>
             ))}
+            <Link href="/blog" className="tv-link py-1">
+              Blog
+            </Link>
             <Link href="/faq" className="tv-link py-1">
               FAQ
             </Link>

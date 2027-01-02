@@ -1,0 +1,330 @@
+/* Superellipse corners where the browser has them, plain rounding elsewhere. */
+.tv-squircle {
+  corner-shape: squircle;
+}
+/* The reading column, shared by the public post and the editor so what you write is what readers get. */
+.tv-post {
+  --measure: 680px;
+  font-family: var(--font-tv-serif), Georgia, serif;
+  font-size: 19px;
+  line-height: 1.6;
+  color: #242528;
+  overflow-wrap: break-word;
+}
+@media (min-width: 768px) {
+  .tv-post {
+    font-size: 21px;
+  }
+}
+.tv-post > * {
+  max-width: var(--measure);
+  margin: 0 auto;
+}
+.tv-post > * + * {
+  margin-top: 1.5em;
+}
+.tv-post :is(h2, h3) {
+  font-family: var(--font-tv-sans), "Instrument Sans", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  color: #111214;
+}
+.tv-post h2 {
+  font-size: 1.5em;
+}
+.tv-post h3 {
+  font-size: 1.2em;
+}
+.tv-post > h2 {
+  margin-top: 1.9em;
+}
+.tv-post > h3 {
+  margin-top: 1.7em;
+}
+.tv-post > :is(h2, h3) + * {
+  margin-top: 0.5em;
+}
+.tv-post > :first-child {
+  margin-top: 0;
+}
+.tv-post a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.tv-post ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.tv-post ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.tv-post li + li {
+  margin-top: 0.5em;
+}
+.tv-post blockquote {
+  border-left: 4px solid #ffd400;
+  padding-left: 1em;
+  font-size: 1.15em;
+  line-height: 1.45;
+}
+.tv-post blockquote p + p {
+  margin-top: 1em;
+}
+.tv-post hr {
+  width: 120px;
+  border: 0;
+  border-top: 1px solid #8a8c91;
+  margin-block: 2.4em;
+}
+.tv-post :is(code, pre) {
+  font-family: var(--font-tv-mono), "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.82em;
+}
+.tv-post code {
+  background: #e4e3de;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+}
+.tv-post pre {
+  overflow-x: auto;
+  background: #e4e3de;
+  padding: 1em;
+  border-radius: 10px;
+}
+.tv-post pre code {
+  padding: 0;
+  background: none;
+  font-size: 1em;
+}
+.tv-post img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 32px;
+  corner-shape: squircle;
+}
+.tv-post figure,
+.tv-post .tv-post-chart {
+  font-family: var(--font-tv-sans), "Instrument Sans", system-ui, sans-serif;
+  line-height: 1.4;
+}
+.tv-post > .tv-post-chart,
+.tv-post > :has(> .tv-post-chart) {
+  margin-block: 2.2em;
+}
+.tv-chart {
+  background: #fff;
+  border-radius: 36px;
+  corner-shape: squircle;
+}
+.tv-post figcaption,
+.tv-post .tv-post-caption {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  text-align: center;
+  font-size: 14px;
+  color: #6b6d72;
+  background: transparent;
+}
+
+/* ---------- motion ----------
+ * Same curves and times as the landing. Only transform and opacity move.
+ */
+.tv-underline {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0% 1.5px no-repeat;
+  transition: background-size 480ms var(--tv-ease-out);
+}
+.tv-search {
+  transition: width 480ms var(--tv-ease-out), border-color var(--tv-base);
+}
+@media (min-width: 1024px) {
+  .tv-search {
+    width: 200px;
+  }
+  .tv-search:focus-within,
+  .tv-search:has(input:not(:placeholder-shown)) {
+    width: 300px;
+  }
+}
+.tv-clear {
+  opacity: 0;
+  transform: scale(0.6);
+  pointer-events: none;
+  transition: opacity var(--tv-base), transform 320ms var(--tv-ease-out);
+}
+.tv-clear[data-on] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.tv-pill {
+  transition: transform 480ms var(--tv-ease-out), width 480ms var(--tv-ease-out);
+}
+.tv-chevron {
+  transition: transform 320ms var(--tv-ease-out);
+}
+/* Kept in the page while closed, so it can leave as softly as it came. */
+.tv-menu {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  transform-origin: 85% 0;
+  transition: opacity 160ms, transform 200ms var(--tv-ease-out), visibility 0s 200ms;
+}
+.tv-menu[data-open] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--tv-base), transform 380ms var(--tv-ease-out), visibility 0s;
+}
+.tv-menu-item {
+  transition: background-color var(--tv-base);
+}
+.tv-cover-art {
+  transition: transform 1100ms var(--tv-ease-out);
+}
+@media (hover: hover) {
+  .group:hover .tv-underline {
+    background-size: 100% 1.5px;
+  }
+  .group:hover .tv-cover-art {
+    transform: scale(1.035);
+  }
+}
+.group:focus-visible .tv-underline {
+  background-size: 100% 1.5px;
+}
+.tv-progress {
+  display: none;
+}
+/* The bar stays live while the posts crossfade, so its pill and menu finish their own motion. */
+.tv-bar {
+  view-transition-name: blog-bar;
+}
+::view-transition-old(blog-bar) {
+  display: none;
+}
+::view-transition-new(blog-bar) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+}
+
+/* A picture settles into its frame, then drifts inside it with the scroll. Each has its own property, so they add up. */
+@keyframes tv-settle {
+  from { scale: 1.2; }
+}
+@keyframes tv-drift {
+  from { translate: 0 -4%; }
+  to { translate: 0 4%; }
+}
+@keyframes tv-up {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes tv-pop {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+}
+@keyframes tv-read {
+  from { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tv-swap {
+    animation: tv-up 320ms var(--tv-ease-out);
+  }
+  .tv-menu[data-open] .tv-menu-item {
+    animation: tv-up 380ms calc(40ms + var(--i) * 35ms) var(--tv-ease-out) backwards;
+  }
+  .tv-pop {
+    animation: tv-pop 260ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  /* What is on screen first arrives by CSS alone: waiting for the script would show it, hide it and show it again. */
+  .tv-arrive {
+    animation: lv-rise var(--tv-build) var(--tv-ease-out) backwards;
+  }
+  .tv-fade {
+    animation: tv-fade-in 420ms ease-out;
+  }
+  .tv-cover-img {
+    animation: tv-settle 1400ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  /* Below the fold it waits for its card. */
+  .lv-motion [data-reveal]:not([data-in]) .tv-cover-img {
+    animation-name: none;
+  }
+  /* How far into the post you are. Browsers without scroll timelines show nothing. */
+  @supports (animation-timeline: view()) {
+    .tv-cover {
+      view-timeline: --cover;
+    }
+    .tv-cover-img {
+      scale: 1.1; /* spare picture above and below for the drift */
+      animation: tv-settle 1400ms cubic-bezier(0.16, 1, 0.3, 1) backwards, tv-drift linear both;
+      animation-timeline: auto, --cover;
+    }
+    .tv-landing:has(.tv-article) {
+      timeline-scope: --post;
+    }
+    .tv-article {
+      view-timeline: --post;
+    }
+    .tv-progress {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 60;
+      height: 3px;
+      background: #ffd400;
+      transform-origin: 0 50%;
+      animation: tv-read linear both;
+      animation-timeline: --post;
+      animation-range: contain;
+    }
+  }
+}
+@keyframes tv-fade-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .tv-cover-art {
+    transform: none;
+  }
+}
+
+/* iPhones zoom the page when a field with smaller text is tapped. */
+@media (max-width: 767px) {
+  .tv-post input.tv-post-caption {
+    font-size: 16px;
+  }
+}
+
+/* Editor only */
+.tv-post.ProseMirror {
+  outline: none;
+  min-height: 50vh;
+  padding-bottom: 20vh;
+}
+.tv-post.ProseMirror .is-editor-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: #8a8c91;
+}
+.tv-post.ProseMirror .ProseMirror-selectednode img {
+  outline: 2px solid #111214;
+  outline-offset: 3px;
+}
+/* On a phone the text leaves room for the insert button; a chart needs that room more. */
+@media (max-width: 639px) {
+  .tv-post.ProseMirror .tv-post-chart {
+    margin-left: -40px;
+  }
+}

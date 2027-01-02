@@ -16,10 +16,16 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
     "@google/model-viewer": "^4.3.1",
     "@sentry/nextjs": "^10.49.0",
     "@supabase/ssr": "^0.5.1",
     "@supabase/supabase-js": "^2.45.4",
+    "@tiptap/extension-image": "^3",
+    "@tiptap/extensions": "^3",
+    "@tiptap/pm": "^3",
+    "@tiptap/react": "^3",
+    "@tiptap/starter-kit": "^3",
     "@tradevantage/db": "workspace:*",
     "@tradevantage/shared": "workspace:*",
     "@upstash/ratelimit": "^2.0.5",

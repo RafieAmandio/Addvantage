@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 
 const LINKS = [
@@ -21,13 +22,19 @@ const LINKS = [
   { href: "/admin/giveaway", label: "Giveaway", code: "14" },
   { href: "/admin/black-friday", label: "Black Friday", code: "15" },
   { href: "/admin/batch", label: "Batch", code: "16" },
+  { href: "/admin/blog", label: "Blog", code: "17" },
 ] as const;
 
 export function AdminNav() {
   const pathname = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  // On a phone the row scrolls: bring the section you are in into it.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname]);
 
   return (
-    <nav aria-label="Admin sections" className="flex items-center gap-5 overflow-x-auto text-[14px] font-medium [scrollbar-width:none]">
+    <nav ref={nav} aria-label="Admin sections" className="flex items-center gap-5 overflow-x-auto text-[14px] font-medium [scrollbar-width:none]">
       {LINKS.map(({ href, label }) => {
         const active =
           href === "/admin/review"
