@@ -138,6 +138,7 @@ export function ReviewClient() {
   if (trades === null) return <div className="px-4 pb-10 text-[14px] text-white/30 sm:px-6">Loading</div>;
 
   const all = stats(closed.map((t) => tradeR(t)!));
+  const unknown = trades.filter((t) => t.status === "closed" && t.stop === null).length;
   const setupRows = groupStats(closed, (t) => t.setup, SETUPS);
   const groups: Record<typeof by, { rows: Row[]; name: string; label: (k: Row["key"]) => string }> = {
     weekday: { rows: groupStats(closed, (t) => wibWeekday(Date.parse(t.openedAt)), [0, 1, 2, 3, 4, 5, 6]), name: "Day", label: (k) => DAYS[Number(k)]! },
@@ -169,6 +170,7 @@ export function ReviewClient() {
             <span className="text-[13px] text-white/55">{k}</span>
           </span>
         ))}
+        {unknown > 0 && <span className="text-[13px] text-white/40">{unknown} imported trades have no stop yet, so their risk is unknown and they are left out of these numbers.</span>}
         <span className="ml-auto">
           <PanelLink href="/app/journal">Back to the journal</PanelLink>
         </span>

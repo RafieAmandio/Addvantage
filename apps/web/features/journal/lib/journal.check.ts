@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Candle } from "@tradevantage/shared";
 import {
-  breakers, checkPlan, drawdownR, excursion, killList, maeFinding, manageTrade, plannedR, positionSize, stats, tradeExcursion, tradeR, wibDate, wibHour, wibWeekStart,
+  breakers, checkPlan, closedTrades, importedRisk, overRisk, riskFor, drawdownR, excursion, killList, maeFinding, manageTrade, plannedR, positionSize, stats, tradeExcursion, tradeR, wibDate, wibHour, wibWeekStart,
   type Excursion, type Trade,
 } from "./journal";
 
@@ -110,4 +110,22 @@ near(s.strike, 50);
 near(s.avgWin, 1.5);
 near(s.avgLoss, -1);
 
+// Imported trades: no stop = unknown risk. Out of R, stats and breakers, never counted as 0R or 0%.
+const imp = trade({ id: "bx", source: "bingx", stop: null, riskPct: null, exit: 1.2, size: 1000 });
+assert.equal(tradeR(imp), null);
+assert.equal(overRisk(imp), false);
+assert.equal(closedTrades([imp]).length, 0);
+assert.equal(stats(closedTrades([imp, trade({ exit: 1.12 })]).map((t) => tradeR(t)!)).trades, 1);
+assert.equal(killList({ ...base, trades: [imp, imp, imp, imp] }).blocks.length, 0);
+// Once the stop is in: size x distance / equity, and over 2% is flagged.
+near(importedRisk(0.25, 97_350, 96_510, 10_000), 2.1);
+assert.equal(importedRisk(null, 1, 0.9, 10_000), null);
+assert.equal(overRisk({ riskPct: 2.1 }), true);
+assert.equal(overRisk({ riskPct: 2 }), false);
+near(tradeR({ entry: 97_350, stop: 96_510, exit: 96_720.4 }), -629.6 / 840, 1e-9);
+
 console.log("journal.check ok");
+
+// Exness rows are lots: 0.2 lot gold, 12.00 to the stop = 20 oz x 12 = 240 USD = 2.4% of 10,000.
+assert.equal(riskFor({ source: "exness", symbol: "XAUUSD", size: 0.2, entry: 4231.06 }, 4243.06, 10_000), 2.4);
+assert.equal(riskFor({ source: "bingx", symbol: "BTC/USDT", size: 0.25, entry: 97_350 }, 96_510, 10_000), 2.1);

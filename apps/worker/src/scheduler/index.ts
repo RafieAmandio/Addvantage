@@ -15,6 +15,7 @@ import { syncTokenUnlocks } from "../token-unlocks/sync-unlocks";
 import { syncMacro } from "../macro/sync-macro";
 import { syncBtcCycle } from "../btc/sync-btc";
 import { syncBars } from "../bars/sync-bars";
+import { syncExchanges } from "../exchange/sync-exchanges";
 
 // ---------------------------------------------------------------------------
 // Robust minute-aligned scheduler
@@ -73,6 +74,8 @@ const SCHEDULE = {
   bars1h: { minute: 25, divisorHour: 1 },
   /** Daily candles — every 4 hours at :35 (BARS_PROVIDER, Yahoo by default) */
   bars1d: { minute: 35, divisorHour: 4 },
+  /** Exchange trade import (BingX) — every 6 hours at :50 (requires API_URL + EXCHANGE_SYNC_TOKEN) */
+  exchanges: { minute: 50, divisorHour: 6 },
 } satisfies Record<string, ScheduleSpec>;
 
 type JobName = keyof typeof SCHEDULE;
@@ -92,6 +95,7 @@ const lastFiredAt: Record<JobName, number> = {
   btcCycle: -1,
   bars1h: -1,
   bars1d: -1,
+  exchanges: -1,
 };
 
 function getJobTimeParts(now: Date, timezone?: string): { hour: number; minute: number } {
@@ -231,6 +235,7 @@ export function startScheduler(): void {
       macro: "m40 every 6h",
       btcCycle: "m45 every 6h",
       bars: `${config.BARS_PROVIDER}: 1h m25 hourly, 1d m35 every 4h`,
+      exchanges: config.API_URL && config.EXCHANGE_SYNC_TOKEN ? "m50 every 6h" : "disabled",
     },
     "scheduler: started (setInterval 30s poll)",
   );
@@ -331,6 +336,16 @@ function pollJobs(): void {
         logger.error({ err: String(err) }, "bars-sync: scheduled sync failed");
       });
     }
+  }
+
+  // -- Exchange trade import (every 6h at :50, requires API_URL + EXCHANGE_SYNC_TOKEN) --
+  if (config.API_URL && config.EXCHANGE_SYNC_TOKEN && shouldFire("exchanges", now)) {
+    markFired("exchanges", now);
+    logger.info("scheduler: firing exchange sync");
+    syncExchanges().catch((err) => {
+      Sentry.captureException(err, { tags: { scope: "exchange-sync.cron" } });
+      logger.error({ err: String(err) }, "exchange-sync: scheduled run failed");
+    });
   }
 
   // -- Token unlocks (every 12h at :20) --

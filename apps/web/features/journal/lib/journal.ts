@@ -1,3 +1,4 @@
+import { exnessRiskPct } from "@tradevantage/shared/exness";
 /**
  * Trade journal: pure maths over trades and candles. No React, no fetching.
  * Prices pass through untouched; only R and percentages get formatted.
@@ -33,11 +34,13 @@ export interface Trade {
   timeframe: (typeof TIMEFRAMES)[number];
   status: Status;
   entry: number;
-  stop: number;
+  /** Null only on imported trades until the member adds the stop. */
+  stop: number | null;
   target: number | null;
   exit: number | null;
   size: number | null;
-  riskPct: number;
+  /** Null = unknown risk. Never read it as zero. */
+  riskPct: number | null;
   openedAt: string;
   closedAt: string | null;
   followedPlan: boolean | null;
@@ -46,7 +49,34 @@ export interface Trade {
   screenshotUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** "bingx" for imported trades. Exchange-owned fields on those are read-only. */
+  source?: "manual" | "bingx" | "exness";
+  externalId?: string | null;
+  /** Net realised PnL in the quote asset, from the exchange. */
+  pnl?: number | null;
+  /** Commission plus funding paid, positive = cost. */
+  fees?: number | null;
 }
+
+export const isImported = (t: Pick<Trade, "source">) => !!t.source && t.source !== "manual";
+
+/** Over the 2% hard cap. Unknown risk is not over, it is unknown. */
+export const overRisk = (t: Pick<Trade, "riskPct">) => t.riskPct !== null && t.riskPct > MAX_RISK;
+
+/**
+ * Risk of an imported trade once its stop is known: size x |entry - stop| / equity, in %.
+ * positionSize() run backwards. The API runs the same sum when the member saves the stop.
+ */
+export function importedRisk(size: number | null, entry: number, stop: number, equity: number): number | null {
+  if (!size || !(equity > 0)) return null;
+  return Number((((size * Math.abs(entry - stop)) / equity) * 100).toFixed(4));
+}
+
+/** Risk of an imported trade for a given stop: Exness sizes are lots, BingX sizes are coins. */
+export const riskFor = (t: Pick<Trade, "source" | "symbol" | "size" | "entry">, stop: number, equity: number) =>
+  t.source === "exness" ? exnessRiskPct(t.symbol, t.size ?? 0, t.entry, stop, equity) : importedRisk(t.size, t.entry, stop, equity);
+
+export const SOURCE_LABEL: Record<string, string> = { bingx: "BingX", exness: "Exness" };
 
 export interface TraderSettings {
   equity: number;
@@ -79,6 +109,7 @@ export function plannedR(entry: number, stop: number, target: number | null): nu
 
 /** Realised R of a closed trade. (exit - entry) / (entry - stop) is signed right for both sides. */
 export function tradeR(t: Pick<Trade, "entry" | "stop" | "exit">): number | null {
+  if (t.stop === null) return null;
   const risk = t.entry - t.stop;
   return t.exit === null || !risk ? null : (t.exit - t.entry) / risk;
 }
@@ -281,7 +312,7 @@ export function killList(x: { symbol: string; side: Side; setup: Setup; trades: 
 
   const closed = closedByTime(others);
   const today = closed.filter((t) => wibDate(Date.parse(t.closedAt!)) === wibDate(now));
-  const lostPct = today.reduce((s, t) => s + Math.max(0, -tradeR(t)!) * t.riskPct, 0);
+  const lostPct = today.reduce((s, t) => s + (t.riskPct === null ? 0 : Math.max(0, -tradeR(t)!) * t.riskPct), 0);
   if (lostPct >= 4) blocks.push({ rule: "Daily loss limit", met: false, evidence: `${lostPct.toFixed(2)}% lost today, done for the day` });
 
   const last4 = closed.slice(-4);
@@ -323,6 +354,8 @@ export interface Manage {
 
 /** Hourly read of an open trade from the bars since it was opened. */
 export function manageTrade(t: Trade, hourly: Candle[]): Manage | null {
+  const stop = t.stop;
+  if (stop === null) return null;
   const from = Date.parse(t.openedAt) - H;
   const k0 = hourly.findIndex((b) => Date.parse(b.time) >= from);
   if (k0 < 0) return null;
@@ -330,7 +363,7 @@ export function manageTrade(t: Trade, hourly: Candle[]): Manage | null {
   const buy = t.side === "buy";
   const last = since.at(-1)!.close;
   const reward = t.target === null ? null : buy ? t.target - last : last - t.target;
-  const risk = buy ? last - t.stop : t.stop - last;
+  const risk = buy ? last - stop : stop - last;
   const evolvingR = reward === null || risk <= 0 ? null : Math.max(0, reward) / risk;
   // Trail behind the latest candle since entry that closed through a swing in the trade's direction.
   const { highs, lows } = swings(hourly, 2);
@@ -341,13 +374,13 @@ export function manageTrade(t: Trade, hourly: Candle[]): Manage | null {
     const crossed = (buy ? highs : lows).some((s) => s < k - 1 && prev && (buy ? prev.close <= hourly[s]!.high && b.close > hourly[s]!.high : prev.close >= hourly[s]!.low && b.close < hourly[s]!.low));
     if (crossed) trail = buy ? b.low : b.high;
   }
-  if (trail !== null && (buy ? trail <= t.stop : trail >= t.stop)) trail = null;
+  if (trail !== null && (buy ? trail <= stop : trail >= stop)) trail = null;
   const past = reward !== null && reward <= 0;
-  return { last, evolvingR, exit: !past && evolvingR !== null && evolvingR < 0.2, past, trail, maeR: excursion(t, since).mae };
+  return { last, evolvingR, exit: !past && evolvingR !== null && evolvingR < 0.2, past, trail, maeR: excursion({ ...t, stop }, since).mae };
 }
 
 /** MAE and MFE in R over these bars. Buy MAE = (entry - min low) / (entry - stop). */
-export function excursion(t: Pick<Trade, "side" | "entry" | "stop">, bars: Candle[]) {
+export function excursion(t: Pick<Trade, "side" | "entry"> & { stop: number }, bars: Candle[]) {
   const risk = Math.abs(t.entry - t.stop);
   if (!bars.length || !risk) return { mae: 0, mfe: 0 };
   const lo = Math.min(...bars.map((b) => b.low));
@@ -369,12 +402,13 @@ export interface Excursion {
 
 export function tradeExcursion(t: Trade, hourly: Candle[]): Excursion | null {
   const r = tradeR(t);
-  if (r === null || !t.closedAt) return null;
+  const stop = t.stop;
+  if (r === null || stop === null || !t.closedAt) return null;
   const o = Date.parse(t.openedAt);
   const c = Date.parse(t.closedAt);
-  const { mae, mfe } = excursion(t, between(hourly, o, c));
+  const { mae, mfe } = excursion({ ...t, stop }, between(hourly, o, c));
   const post = between(hourly, c, c + 48 * H);
-  const risk = Math.abs(t.entry - t.stop);
+  const risk = Math.abs(t.entry - stop);
   const buy = t.side === "buy";
   const after = post.length ? Math.max(0, (buy ? Math.max(...post.map((b) => b.high)) - t.exit! : t.exit! - Math.min(...post.map((b) => b.low))) / risk) : 0;
   return { id: t.id, r, mae, mfe, after };

@@ -45,7 +45,10 @@
     "NEXT_PUBLIC_API_URL",
     "STORAGE_PROVIDER",
     "STORAGE_BUCKET",
-    "RSI_REFRESH_DELAY_MS"
+    "RSI_REFRESH_DELAY_MS",
+    "EXCHANGE_KEYS_SECRET",
+    "EXCHANGE_SYNC_TOKEN",
+    "API_URL"
   ],
   "tasks": {
     "build": {
