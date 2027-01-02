@@ -1,7 +1,11 @@
-/* The hero landscape. It wipes in left to right; the ranges drift against the pointer and the
+/* The hero landscape. The ranges rise into place, then drift against the pointer and the
    scroll at their own depth; a lens clears the noise under the pointer. Transform, opacity
    and mask only. */
-@keyframes hr-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes hr-rise { from { translate: 0 var(--r); } }
+@keyframes hr-fade { from { opacity: 0; } }
+
+/* Rising ranges stay behind the edge below them. Open at the top, where the drift may lift a crest. */
+.hr-root { clip-path: inset(-40px 0 0); }
 
 /* The clarity lens: the clean ranges show through a soft circle around the pointer. */
 .hr-lens {
@@ -13,7 +17,8 @@
 .hr-root[data-over] .hr-lens { opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hr-draw { animation: hr-wipe 1.6s cubic-bezier(0.65, 0, 0.35, 1) 0.2s both; }
+  /* `translate`, so it adds to the drift's `transform` and the two never fight. */
+  .hr-root[data-ready] .hr-layer { animation: hr-rise 1.8s cubic-bezier(0.16, 1, 0.3, 1) backwards, hr-fade 700ms ease-out backwards; }
   .hr-layer {
     transform: translate(calc(var(--mx, 0) * var(--m) * -1px), calc(var(--my, 0) * var(--m) * -0.4px + var(--scroll, 0) * var(--s) * 1px));
     transition: transform 900ms cubic-bezier(0.23, 1, 0.32, 1);

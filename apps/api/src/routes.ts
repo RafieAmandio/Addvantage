@@ -12,6 +12,7 @@ import { timelineRoutes } from "./features/timeline/timeline.routes.js";
 import { userRoutes } from "./features/user/user.routes.js";
 import { authRoutes } from "./features/auth/auth.routes.js";
 import { educationRoutes } from "./features/education/education.routes.js";
+import { blogRoutes } from "./features/blog/blog.routes.js";
 import { videosRoutes } from "./features/videos/videos.routes.js";
 import { tokenUnlocksRoutes } from "./features/token-unlocks/token-unlocks.routes.js";
 import { subscriptionRoutes } from "./features/subscription/subscription.routes.js";
@@ -51,6 +52,7 @@ export function mountRoutes(app: Express) {
   app.use("/auth", authRoutes);
   app.use("/education", educationRoutes);
   app.use("/videos", videosRoutes);
+  app.use("/blog", blogRoutes);
   app.use("/token-unlocks", tokenUnlocksRoutes);
   app.use("/subscription", subscriptionRoutes);
   app.use("/ingestion", ingestionRoutes);

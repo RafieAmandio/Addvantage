@@ -28,6 +28,9 @@ export function MarketingFooter({ snapshot = true }: { snapshot?: boolean }) {
           <Link href="/batch" className="tv-link">
             Apply
           </Link>
+          <Link href="/blog" className="tv-link">
+            Blog
+          </Link>
         </div>
       </div>
 

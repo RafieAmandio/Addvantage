@@ -19,11 +19,12 @@ const BANDS: [number, number][] = [
   [0.1, 0.6],
   [0.16, 0.95],
 ];
-// How far each layer drifts: against the pointer (px at the edge) and with the scroll (share of scrollY).
+// How far each layer drifts: against the pointer (px at the edge), with the scroll (share of scrollY),
+// and up from below on arrival (px). The nearest range travels furthest, which is what gives the depth.
 const DEPTH = [
-  { m: 26, s: 0.32 },
-  { m: 12, s: 0.16 },
-  { m: 0, s: 0 },
+  { m: 26, s: 0.32, r: 36 },
+  { m: 12, s: 0.16, r: 96 },
+  { m: 0, s: 0, r: 190 },
 ];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
@@ -119,7 +120,7 @@ function paint(c: HTMLCanvasElement, line: Float32Array, k: number, w: number, h
 /**
  * The hero's landscape, Browserbase style: three mountain ranges in ordered dither, the front one
  * gold's real daily closes. The ranges drift against the pointer and the scroll at their own depth.
- * Under the pointer a lens clears the noise: the dither resolves into smooth shading.
+ * On arrival they rise into place, each from its own depth. Under the pointer a lens clears the noise: the dither resolves into smooth shading.
  */
 export function HeroRidge({ d, className }: { d: RidgeData; className?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -150,13 +151,14 @@ export function HeroRidge({ d, className }: { d: RidgeData; className?: string }
       paint(layers[k]!.current!, line, k, w, h, PALETTES[k]!);
       paint(clear[k]!.current!, line, k, w, h, PALETTES[k]!, true);
     });
+    wrap.current!.dataset.ready = ""; // painted: the ranges may rise
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size, d]);
 
   // Exact CSS size, a whole number of dither pixels, so a dither pixel is always PX by PX.
   const cw = size ? Math.ceil((size[0] * (1 + 2 * OVER)) / PX) * PX : 0;
   const ch = size ? Math.ceil(size[1] / PX) * PX : 0;
-  const layerStyle = (k: number) => ({ left: size ? -Math.round(size[0] * OVER) : 0, width: cw, height: ch, ["--m" as string]: DEPTH[k]!.m, ["--s" as string]: DEPTH[k]!.s });
+  const layerStyle = (k: number) => ({ left: size ? -Math.round(size[0] * OVER) : 0, width: cw, height: ch, ["--m" as string]: DEPTH[k]!.m, ["--s" as string]: DEPTH[k]!.s, ["--r" as string]: `${DEPTH[k]!.r}px` });
 
   return (
     <div
@@ -183,7 +185,7 @@ export function HeroRidge({ d, className }: { d: RidgeData; className?: string }
       }}
     >
       {layers.map((ref, k) => (
-        <canvas key={k} ref={ref} aria-hidden className="hr-layer hr-draw absolute top-0" style={layerStyle(k)} />
+        <canvas key={k} ref={ref} aria-hidden className="hr-layer absolute top-0" style={layerStyle(k)} />
       ))}
       <div aria-hidden className="hr-lens pointer-events-none absolute inset-0">
         {clear.map((ref, k) => (
