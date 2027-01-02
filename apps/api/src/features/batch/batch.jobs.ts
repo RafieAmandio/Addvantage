@@ -1,6 +1,7 @@
 import { BATCH_OPENS_AT, batchIsOpen } from "@tradevantage/shared/schema";
 import { env } from "@/config/env.js";
 import { logger } from "@/config/logger.js";
+import { listenBatchBot } from "@/integrations/telegram/batch-bot.js";
 import { batchSeatsService } from "./batch-seats.service.js";
 import { batchService } from "./batch.service.js";
 
@@ -31,16 +32,18 @@ export async function runBatchJobs(now: number) {
     if (due.openEmail) await step("open email", () => batchService.notifyWaitlist());
     if (due.reminders) await step("reminders", () => batchService.remindUnfinished());
   }
-  if (Math.floor(now / 60_000) % 30 === 0) await step("bingx check", () => batchSeatsService.recheckBingx());
   if (await step("usdt check", () => batchSeatsService.checkTransfers(now))) await step("release", () => batchSeatsService.releaseUnpaid(now));
   if (due.reminders) await step("pay reminders", () => batchSeatsService.remindToPay(now));
   await step("line", () => batchSeatsService.fillFromLine(now));
   await step("answers", () => batchSeatsService.answerDue(now));
+  // Last, because it asks BingX about one person at a time.
+  await step("bingx race", () => batchSeatsService.checkRace(now));
 }
 
 /** Emails and payment checks that run themselves. Production only, so a local server never writes to real people. */
 export function startBatchJobs() {
   if (env.NODE_ENV !== "production") return;
+  void listenBatchBot();
   let busy = false;
   setInterval(async () => {
     if (busy || !batchIsOpen()) return;

@@ -42,7 +42,7 @@ describe("batchService.submit", () => {
 
   it("creates the application and pings the group once", async () => {
     db.batchApplication.findUnique.mockResolvedValue(null);
-    await expect(batchService.submit(input)).resolves.toEqual({ id: "id-1" });
+    await expect(batchService.submit(input)).resolves.toMatchObject({ id: "id-1" });
     expect(notify).toHaveBeenCalledTimes(1);
   });
 

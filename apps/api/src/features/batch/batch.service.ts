@@ -3,6 +3,7 @@ import { logger } from "@/config/logger.js";
 import { answerTime, batchSeatsService } from "./batch-seats.service.js";
 import { AppError } from "@/core/errors/index.js";
 import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider, batchReceivedEmail, batchUnfinishedEmail, streamAcceptedEmail } from "@/integrations/email/index.js";
+import { batchBotUrl } from "@/integrations/telegram/batch-bot.js";
 import { notifyBatchApplicationWhatsApp } from "@/integrations/whatsapp/notify.js";
 import { BATCH_CURRENT, BATCH_STARTS, STREAM_BATCH, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput, type BatchStartInput, type BatchStepInput, type StreamLeadInput, type StreamSubmitInput } from "@tradevantage/shared/schema";
 
@@ -87,14 +88,14 @@ export const batchService = {
       create: { batch: BATCH_CURRENT, email: input.email, ...data, decideAt },
     });
     if (isNew) {
-      const m = batchReceivedEmail(input.name);
+      const m = batchReceivedEmail(input.name, batchBotUrl());
       getEmailProvider()
         ?.sendHtml({ to: { email: input.email }, subject: m.subject, html: m.html })
         .catch((err) => logger.error({ err: String(err) }, "batch: received email failed"));
-      notifyBatchApplicationWhatsApp({ batch: BATCH_CURRENT, name: input.name, contact: input.contact, experience: input.answers.experience, referral: referral.code ?? undefined }).catch(() => {});
+      notifyBatchApplicationWhatsApp({ batch: BATCH_CURRENT, name: input.name, contact: input.contact, experience: input.answers.experience, referral: referral.code ?? undefined, answer: input.answers.goal, decideAt: row.decideAt }).catch(() => {});
     }
     logger.info({ id: row.id, batch: BATCH_CURRENT }, "batch: application submitted");
-    return { id: row.id, decideAt: row.decideAt };
+    return { id: row.id, decideAt: row.decideAt, telegram: batchBotUrl() };
   },
 
   list: () => prisma.batchApplication.findMany({ orderBy: { createdAt: "desc" } }),

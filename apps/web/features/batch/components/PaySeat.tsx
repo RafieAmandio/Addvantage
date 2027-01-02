@@ -7,7 +7,7 @@ import { API_BASE } from "@/lib/api/client";
 import { BINGX } from "@/features/black-friday/content";
 import { BINGX_KYC_TRANSFER_URL } from "@/features/giveaway/content";
 import { PAYMENT_DESTINATIONS } from "@/features/early-access/content";
-import { BATCH_CURRENT, BATCH_RAFFLE_USD, BATCH_SEATS, BatchBingxSchema, USDT_WALLET, type BatchPayView } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_RACE, BATCH_SEATS, BatchBingxSchema, USDT_WALLET, bingxFinished, type BatchPayView } from "@tradevantage/shared/schema";
 
 const wib = (iso: string) =>
   `${new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} WIB`;
@@ -21,11 +21,13 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
   const [error, setError] = useState<string | null>(null);
   const open = view.status === "accepted";
 
+  const racing = !!view.bingx.uid && view.bingx.place === null && view.bingx.left > 0 && view.status === "paid";
+
   useEffect(() => {
-    if (!open) return;
+    if (!open && !racing) return;
     const t = setInterval(() => !document.hidden && router.refresh(), 20_000);
     return () => clearInterval(t);
-  }, [open, router]);
+  }, [open, racing, router]);
 
   async function upload(file: File | undefined) {
     if (!file) return;
@@ -56,7 +58,7 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
       <div className="mx-auto max-w-[520px] pt-16 md:pt-20">
         <h1 className="text-[clamp(2.5rem,7vw,4rem)] font-semibold leading-[1] tracking-[-0.04em]">{title}</h1>
         <p className="mt-5 max-w-[42ch] text-[18px] leading-[1.5] text-tv-graphite">{text}</p>
-        {(open || view.status === "paid") && <div className="mt-10"><Raffle token={token} view={view} /></div>}
+        {(open || view.status === "paid") && <div className="mt-10"><Race token={token} view={view} /></div>}
       </div>
     );
   }
@@ -104,16 +106,17 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
         )}
         {error && <p role="alert" className="mt-4 text-[15px] text-tv-downpaper">{error}</p>}
       </div>
-      <Raffle token={token} view={view} />
+      <Race token={token} view={view} />
     </div>
   );
 }
 
-/** The BingX raffle: optional, needs a UID under TradeVantage, and counts once the seat is paid. */
-function Raffle({ token, view }: { token: string; view: BatchPayView }) {
+/** The BingX race: optional. The first paid seats to finish all three steps get money, and BingX tells us who did what. */
+function Race({ token, view }: { token: string; view: BatchPayView }) {
   const router = useRouter();
-  const [uid, setUid] = useState(view.bingxUid ?? "");
-  const [editing, setEditing] = useState(!view.bingxUid);
+  const { steps, place, left } = view.bingx;
+  const [uid, setUid] = useState(view.bingx.uid ?? "");
+  const [editing, setEditing] = useState(!view.bingx.uid);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -135,42 +138,70 @@ function Raffle({ token, view }: { token: string; view: BatchPayView }) {
     }
   }
 
+  const { winners, prize, deposit } = BATCH_RACE;
+  const won = place !== null && place <= winners;
+  if (!left && !won) return null;
+  const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
   const link = "font-semibold text-tv-ink underline underline-offset-4";
-  const paid = view.status === "paid";
+  const todo = [
+    ["Pass KYC", !!steps?.kyc, ""],
+    [`Deposit ${usd(deposit)}`, !!steps && steps.deposit >= deposit, steps?.deposit ? `${usd(steps.deposit)} so far` : "USDT or USDC"],
+    ["Make one trade, any trade", !!steps?.traded, ""],
+  ] as const;
   const status =
-    view.bingxOk === false
-      ? "This UID isn't under TradeVantage yet, so it can't win. Open an account with our link or move yours, then add the new UID."
-      : view.bingxOk
-        ? paid ? "You're in the raffle." : "Your UID is good. You're in the raffle once your seat is paid."
-        : `We'll check that it's under TradeVantage.${paid ? "" : " It counts once your seat is paid."}`;
+    steps?.ours === false
+      ? "This UID isn't under TradeVantage yet. Open an account with our link or move yours, then change the UID."
+      : !steps
+        ? "We're checking your account."
+        : bingxFinished(steps) && view.status !== "paid"
+          ? "All done. Pay for your seat to lock your place."
+          : "We check every minute. The sooner you finish, the better your place.";
   return (
     <section className="mt-4 rounded-[28px] bg-[#fff] p-6 md:p-8">
-      <h2 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.03em]">Win ${BATCH_RAFFLE_USD} to trade on BingX</h2>
-      {editing ? (
-        <form onSubmit={save} noValidate className="mt-3">
-          <p className="text-[16px] leading-[1.5] text-tv-graphite">Optional. A raffle for paid seats with a BingX account under TradeVantage.</p>
-          <label htmlFor="bingx" className="mt-5 block text-[14px] text-tv-mute">Your BingX UID</label>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-            <input id="bingx" inputMode="numeric" autoComplete="off" value={uid} onChange={(e) => setUid(e.target.value)} aria-invalid={!!error} aria-describedby={error ? "bingx-error" : undefined} className="h-12 w-full min-w-0 shrink-0 rounded-[10px] sm:w-auto sm:flex-1 border border-tv-stone bg-transparent px-4 text-[16px] tabular-nums outline-none focus:border-tv-ink" />
-            <button disabled={busy} className="h-12 rounded-[10px] bg-tv-ink px-6 text-[16px] font-semibold text-tv-paper hover:opacity-90 disabled:opacity-50">{busy ? "Checking" : "Enter the raffle"}</button>
-          </div>
-          {error && <p id="bingx-error" role="alert" className="mt-3 text-[15px] text-tv-downpaper">{error}</p>}
-        </form>
-      ) : (
-        <div role="status" className="mt-5 flex items-center justify-between gap-4 border-y border-tv-stone py-3.5">
-          <div className="min-w-0">
-            <p className="text-[14px] text-tv-mute">Your BingX UID</p>
-            <p className="mt-0.5 break-all text-[16px] font-medium tabular-nums">{view.bingxUid ?? uid}</p>
-          </div>
-          <button type="button" onClick={() => setEditing(true)} className="h-10 shrink-0 !rounded-full border border-tv-stone px-4 text-[14px] font-medium hover:border-tv-ink">Change</button>
-        </div>
-      )}
-      {!editing && <p className="mt-4 text-[16px] leading-[1.5] text-tv-graphite">{status}</p>}
-      {(editing || view.bingxOk === false) && (
-        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
-          <a href={BINGX.url} target="_blank" rel="noopener noreferrer" className={link}>Open an account</a>
-          <a href={BINGX_KYC_TRANSFER_URL} target="_blank" rel="noopener noreferrer" className={link}>Move an account you have</a>
-        </p>
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.03em]">{won ? `You're number ${place}. ${usd(prize)} is yours.` : `The first ${winners} get ${usd(prize)}`}</h2>
+        {!won && <p className="shrink-0 text-[15px] tabular-nums text-tv-graphite">{left} left</p>}
+      </div>
+      <p className="mt-3 text-[16px] leading-[1.5] text-tv-graphite">{won ? `We'll send it to BingX UID ${view.bingx.uid}.` : "Optional, for paid seats. Be one of the fastest to do all three on BingX, with an account under TradeVantage."}</p>
+      {!won && (
+        <>
+          <ul className="mt-5 divide-y divide-tv-stone border-y border-tv-stone">
+            {todo.map(([label, done, note]) => (
+              <li key={label} className="flex items-center gap-3 py-3.5 text-[16px] font-medium">
+                <span aria-hidden className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full text-[13px]", done ? "bg-tv-signal text-tv-ink" : "border border-tv-stone")}>{done && "\u2713"}</span>
+                <span className="flex-1">{label}<span className="sr-only">{done ? ", done" : ", not done yet"}</span></span>
+                {note && <span className="text-[14px] font-normal tabular-nums text-tv-mute">{note}</span>}
+              </li>
+            ))}
+          </ul>
+          {editing ? (
+            <form onSubmit={save} noValidate className="mt-5">
+              <label htmlFor="bingx" className="block text-[14px] text-tv-mute">Your BingX UID</label>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                <input id="bingx" inputMode="numeric" autoComplete="off" value={uid} onChange={(e) => setUid(e.target.value)} aria-invalid={!!error} aria-describedby={error ? "bingx-error" : undefined} className="h-12 w-full min-w-0 shrink-0 rounded-[10px] border border-tv-stone bg-transparent px-4 text-[16px] tabular-nums outline-none focus:border-tv-ink sm:w-auto sm:flex-1" />
+                <button disabled={busy} className="h-12 rounded-[10px] bg-tv-ink px-6 text-[16px] font-semibold text-tv-paper hover:opacity-90 disabled:opacity-50">{busy ? "Checking" : "Join the race"}</button>
+              </div>
+              {error && <p id="bingx-error" role="alert" className="mt-3 text-[15px] text-tv-downpaper">{error}</p>}
+            </form>
+          ) : (
+            <div role="status" className="mt-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[14px] text-tv-mute">Your BingX UID</p>
+                  <p className="mt-0.5 break-all text-[16px] font-medium tabular-nums">{view.bingx.uid ?? uid}</p>
+                </div>
+                <button type="button" onClick={() => setEditing(true)} className="h-10 shrink-0 !rounded-full border border-tv-stone px-4 text-[14px] font-medium hover:border-tv-ink">Change</button>
+              </div>
+              <p className="mt-4 text-[16px] leading-[1.5] text-tv-graphite">{status}</p>
+            </div>
+          )}
+          {(editing || steps?.ours === false) && (
+            <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+              <a href={BINGX.url} target="_blank" rel="noopener noreferrer" className={link}>Open an account</a>
+              <a href={BINGX_KYC_TRANSFER_URL} target="_blank" rel="noopener noreferrer" className={link}>Move an account you have</a>
+            </p>
+          )}
+        </>
       )}
     </section>
   );

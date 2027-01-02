@@ -144,8 +144,8 @@ export async function notifyApplicationWhatsApp(
   await sendGroupText(cfg, message, "application whatsapp");
 }
 
-// Pings the group when someone applies to a batch. Text only, no answers: those live in the admin.
-export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: string; contact: string; experience: string; referral?: string }): Promise<void> {
+// Pings the group when someone applies to a batch, with their answer, so someone reads it before the seat goes out.
+export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: string; contact: string; experience: string; referral?: string; answer: string; decideAt: Date | null }): Promise<void> {
   const cfg = bridgeConfig();
   if (!cfg) return;
   const message = [
@@ -156,6 +156,9 @@ export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: s
     `Experience: ${BATCH_EXPERIENCE_LABELS[n.experience as keyof typeof BATCH_EXPERIENCE_LABELS] ?? n.experience}`,
     n.referral ? `Referral: ${n.referral}` : "",
     "",
+    `_"${n.answer.replace(/\s+/g, " ").slice(0, 500)}"_`,
+    "",
+    n.decideAt ? `The seat email goes out at ${n.decideAt.toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" })} WIB and says we read this. Not a fit? Press Decline before then.` : "",
     cfg.mentionText.trim(),
     `👉 ${env.SITE_URL}/admin/batch`,
   ]

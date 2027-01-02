@@ -75,7 +75,8 @@ router.post(
   ipRateLimit({ limit: 20, windowSec: 300, action: "batch:bingx" }),
   validate({ params: token, body: BatchBingxSchema }),
   asyncHandler(async (req: Request, res: Response) => {
-    sendSuccess(res, await batchSeatsService.addBingx(req.params.token as string, req.body.uid), "Saved");
+    await batchSeatsService.addBingx(req.params.token as string, req.body.uid);
+    sendSuccess(res, { ok: true }, "Saved");
   }),
 );
 
@@ -137,9 +138,9 @@ router.post(
 router.post(
   "/admin/:id/bingx",
   ...admin,
-  validate({ params: row, body: z.object({ ok: z.boolean() }) }),
+  validate({ params: row, body: z.object({ done: z.boolean() }) }),
   asyncHandler(async (req: Request, res: Response) => {
-    await batchSeatsService.markBingx(req.params.id as string, req.body.ok);
+    await batchSeatsService.markRace(req.params.id as string, req.body.done);
     sendSuccess(res, { ok: true }, "Saved");
   }),
 );

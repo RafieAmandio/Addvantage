@@ -38,15 +38,16 @@ export const errCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-downpaper";
 const primary =
   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-tv-ink px-[22px] text-[16px] font-semibold text-tv-paper transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tv-ink focus-visible:ring-offset-2 disabled:opacity-50 sm:w-auto";
 
-const TITLES = ["What's your email?", "Who are you?", "How do you trade?", "In your words."] as const;
+const TITLES = ["What's your email?", "Who are you?", "How do you trade?", "One question."] as const;
 
 type Form = { email: string; name: string; contact: string; referral: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
-const EMPTY: Form = { email: "", name: "", contact: "", referral: "", answers: { markets: [], process: "", goal: "" } };
+const EMPTY: Form = { email: "", name: "", contact: "", referral: "", answers: { markets: [], goal: "" } };
 
 // What they typed stays on their own device, so a reload or the reminder email brings them back to the same step.
 const KEY = `tv-batch-${BATCH_CURRENT}`;
 // When their answer is due, so the timer is still there if they come back.
 const ANSWER_KEY = `${KEY}-answer`;
+const TELEGRAM_KEY = `${KEY}-telegram`;
 type Draft = { f: Form; id: string; step: number };
 const readDraft = (): Draft | null => {
   try {
@@ -68,6 +69,7 @@ export function BatchApplyForm() {
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<"sent" | "already" | null>(null);
   const [answerAt, setAnswerAt] = useState<string | null>(null);
+  const [telegram, setTelegram] = useState<string | null>(null);
   const top = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -78,6 +80,7 @@ export function BatchApplyForm() {
         // A day later the answer is long in their inbox, so the form is a form again.
         if (at && Date.now() - Date.parse(at) < 86_400_000) {
           setAnswerAt(at);
+          setTelegram(localStorage.getItem(TELEGRAM_KEY));
           setDone("sent");
         }
       } catch {
@@ -94,12 +97,13 @@ export function BatchApplyForm() {
       if (done) {
         localStorage.removeItem(KEY);
         if (answerAt) localStorage.setItem(ANSWER_KEY, answerAt);
+        if (telegram) localStorage.setItem(TELEGRAM_KEY, telegram);
       }
       else if (id) localStorage.setItem(KEY, JSON.stringify({ f, id, step } satisfies Draft));
     } catch {
       // Private mode: the form works, it just cannot remember.
     }
-  }, [f, id, step, done, answerAt]);
+  }, [f, id, step, done, answerAt, telegram]);
 
   const set = (k: "email" | "name" | "contact" | "referral", v: string) => setF((p) => ({ ...p, [k]: v }));
   const answer = <K extends keyof BatchAnswers>(k: K, v: BatchAnswers[K]) => setF((p) => ({ ...p, answers: { ...p.answers, [k]: v } }));
@@ -156,6 +160,7 @@ export function BatchApplyForm() {
     setBusy(false);
     if (res.ok) {
       setAnswerAt(res.decideAt);
+      setTelegram(res.telegram);
       return setDone("sent");
     }
     setFailure(res.error === "reviewed" ? (res.message ?? "This application has already been reviewed.") : "Something went wrong. Try again in a minute.");
@@ -169,6 +174,11 @@ export function BatchApplyForm() {
           <AnswerTimer to={answerAt} />
         ) : (
           <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">Your answer comes by email.</p>
+        )}
+        {telegram && (
+          <a href={telegram} target="_blank" rel="noopener noreferrer" className={cn(primary, "mt-8")}>
+            Get it on Telegram too <span aria-hidden>&rarr;</span>
+          </a>
         )}
       </div>
     );
@@ -216,11 +226,8 @@ export function BatchApplyForm() {
         )}
         {step === 3 && (
           <>
-            <Field id="process" label="How do you trade today?" hint="Your setup, timeframe and risk per trade." error={errors.process}>
-              <textarea id="process" rows={5} maxLength={1500} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.process} onChange={(e) => answer("process", e.target.value)} aria-invalid={!!errors.process} />
-            </Field>
-            <Field id="goal" label="What do you want from this batch?" error={errors.goal}>
-              <textarea id="goal" rows={4} maxLength={1000} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
+            <Field id="goal" label="Why should one of the 50 seats be yours?" hint="Where your trading is now, and what you want to change. We read every answer." error={errors.goal}>
+              <textarea id="goal" rows={7} maxLength={1500} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
             </Field>
             <Field id="referral" label="Referral code (optional)" error={errors.referral}>
               <input id="referral" className={cn(input, "h-12 uppercase")} value={f.referral} onChange={(e) => set("referral", e.target.value)} aria-invalid={!!errors.referral} autoComplete="off" autoCapitalize="characters" />

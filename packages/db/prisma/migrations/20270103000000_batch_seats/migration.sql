@@ -1,6 +1,7 @@
 -- AlterTable
 ALTER TABLE "batch_applications" ADD COLUMN     "accepted_at" TIMESTAMPTZ(6),
-ADD COLUMN     "bingx_ok" BOOLEAN,
+ADD COLUMN     "bingx_done_at" TIMESTAMPTZ(6),
+ADD COLUMN     "bingx_steps" JSONB,
 ADD COLUMN     "bingx_uid" TEXT,
 ADD COLUMN     "decide_at" TIMESTAMPTZ(6),
 ADD COLUMN     "paid_at" TIMESTAMPTZ(6),
@@ -13,7 +14,8 @@ ADD COLUMN     "payment_method" TEXT,
 ADD COLUMN     "receipt_path" TEXT,
 ADD COLUMN     "referral_code" TEXT,
 ADD COLUMN     "referral_percent" INTEGER NOT NULL DEFAULT 0,
-ADD COLUMN     "seat_no" INTEGER;
+ADD COLUMN     "seat_no" INTEGER,
+ADD COLUMN     "telegram_chat_id" TEXT;
 
 -- CreateTable
 CREATE TABLE "batch_transfers" (

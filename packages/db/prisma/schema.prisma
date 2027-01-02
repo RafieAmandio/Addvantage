@@ -782,9 +782,12 @@ model BatchApplication {
   referralPercent Int       @default(0) @map("referral_percent")
   // Their own seat, 1 to BATCH_SEATS. Unique while held, empty once released.
   seatNo          Int?      @map("seat_no")
-  // BingX raffle: their UID, and whether it is under TradeVantage (null = not checked yet).
+  // Set once they press Start in the batch bot; the emails then go to Telegram too.
+  telegramChatId  String?   @map("telegram_chat_id")
+  // BingX race: their UID, what BingX last told us about it (shared BingxSteps, null = not checked), and when they finished.
   bingxUid        String?   @map("bingx_uid")
-  bingxOk         Boolean?  @map("bingx_ok")
+  bingxSteps      Json?     @map("bingx_steps")
+  bingxDoneAt     DateTime? @map("bingx_done_at") @db.Timestamptz(6)
 
   @@unique([batch, seatNo])
   @@unique([batch, bingxUid])

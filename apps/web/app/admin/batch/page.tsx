@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { API_BASE, getAccessToken } from "@/lib/api/client";
-import { BATCH_CURRENT, BATCH_EXPERIENCE_LABELS, BATCH_RAFFLE_USD, BATCH_SEATS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_EXPERIENCE_LABELS, BATCH_RACE, BATCH_SEATS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers, type BingxSteps } from "@tradevantage/shared/schema";
 
 interface Row {
   id: string;
@@ -25,7 +25,9 @@ interface Row {
   referralPercent: number;
   seatNo: number | null;
   bingxUid: string | null;
-  bingxOk: boolean | null;
+  bingxSteps: BingxSteps | null;
+  bingxDoneAt: string | null;
+  telegramChatId: string | null;
   createdAt: string;
 }
 
@@ -156,27 +158,36 @@ function Seats({ rows }: { rows: Row[] }) {
   );
 }
 
-/** The BingX raffle: paid seats whose UID is under TradeVantage. Copy the list and draw from it. */
-function Raffle({ rows }: { rows: Row[] }) {
-  const [msg, setMsg] = useState<string | null>(null);
-  const withUid = rows.filter((r) => r.batch === BATCH_CURRENT && r.bingxUid && (r.status === "paid" || r.status === "accepted"));
-  const ready = withUid.filter((r) => r.status === "paid" && r.bingxOk);
-  const n = (f: (r: Row) => boolean) => withUid.filter(f).length;
+/** The BingX race, fastest first: who gets the money, and who is still on the way. */
+function Race({ rows }: { rows: Row[] }) {
+  const all = rows.filter((r) => r.batch === BATCH_CURRENT && r.bingxUid && (r.status === "paid" || r.bingxDoneAt));
+  const done = all.filter((r) => r.bingxDoneAt).sort((a, b) => a.bingxDoneAt!.localeCompare(b.bingxDoneAt!));
   return (
-    <section className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-white/[0.08] px-4 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-medium text-white">${BATCH_RAFFLE_USD} BingX raffle: {ready.length} can win</p>
-        <p className="text-[13px] text-white/50">
-          {n((r) => r.bingxOk === null)} to check, {n((r) => r.bingxOk === false)} not under TradeVantage, {n((r) => !!r.bingxOk && r.status !== "paid")} waiting for payment.
-        </p>
-        {msg && <p className="mt-1 text-[13px] text-white/70">{msg}</p>}
-      </div>
-      <button disabled={!ready.length} onClick={() => navigator.clipboard.writeText(ready.map((r) => [r.seatNo, r.name, r.contact, r.bingxUid].join("\t")).join("\n")).then(() => setMsg("Copied: seat, name, Telegram, UID."), () => setMsg("Copy failed."))} className={btn}>
-        Copy entries
-      </button>
+    <section className="rounded-xl border border-white/[0.08] px-4 py-4">
+      <p className="text-[15px] font-medium text-white">BingX race: {Math.min(done.length, BATCH_RACE.winners)} of {BATCH_RACE.winners} finished</p>
+      <p className="text-[13px] text-white/50">{all.length - done.length} paid seats still on the way. Each of the first {BATCH_RACE.winners} gets ${BATCH_RACE.prize}.</p>
+      {done.length > 0 && (
+        <ol className="mt-3 divide-y divide-white/[0.08]">
+          {done.slice(0, BATCH_RACE.winners).map((r, i) => (
+            <li key={r.id} className="flex flex-wrap gap-x-4 py-2.5 text-[14px] text-white">
+              <span className="w-5 tabular-nums text-brand">{i + 1}</span>
+              <span className="font-medium">{r.name}</span>
+              <span className="flex-1 text-white/50">{r.contact}, UID {r.bingxUid}</span>
+              <span className="text-white/50">{when(r.bingxDoneAt!)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
+/** What BingX last said about someone, in a few words. */
+const bingxLine = (r: Row) => {
+  const s = r.bingxSteps;
+  if (r.bingxDoneAt) return "finished";
+  if (!s) return "not checked";
+  return s.ours ? `${s.kyc ? "KYC done" : "no KYC"}, $${s.deposit.toLocaleString("en-US")} deposited, ${s.traded ? "traded" : "no trade"}` : "not under us";
+};
 
 interface Referral {
   code: string;
@@ -342,7 +353,7 @@ export default function AdminBatchPage() {
       {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
       <Seats rows={rows} />
       <Funnel rows={rows} />
-      <Raffle rows={rows} />
+      <Race rows={rows} />
       <Referrals rows={rows} />
       <StreamResults rows={rows} reload={load} />
       <Waitlist />
@@ -364,7 +375,7 @@ export default function AdminBatchPage() {
                 <p className="truncate text-[13px] text-white/50">
                   {r.name && `${r.email} · ${r.contact} · `}{r.status === "started" ? `Stopped at: ${r.batch === STREAM_BATCH ? "step 2" : stoppedAt(r)}${r.answers.remindedAt ? " · reminded" : ""}` : r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")}${r.answers.broker ? ` · ${r.answers.broker}` : ""}` : "Only step 1"}
                 </p>
-                {(r.referralCode || r.payBy || r.bingxUid || (r.decideAt && r.status === "submitted")) && (
+                {(r.referralCode || r.payBy || r.bingxUid || r.telegramChatId || (r.decideAt && r.status === "submitted")) && (
                   <p className="text-[13px] text-white/50">
                     {[
                       r.seatNo && `Seat ${r.seatNo}`,
@@ -372,7 +383,8 @@ export default function AdminBatchPage() {
                       r.status === "submitted" && r.decideAt && `Answer goes out ${when(r.decideAt)}`,
                       r.status === "accepted" && r.payBy && `${r.receiptPath ? "BCA receipt to check" : `Pays by ${when(r.payBy)}`}, ${Number(r.payUsdt).toFixed(2)} USDT or Rp ${r.payIdr?.toLocaleString("en-US")}`,
                       r.status === "paid" && `Paid by ${r.paymentMethod?.toUpperCase()}`,
-                      r.bingxUid && `BingX ${r.bingxUid}, ${r.bingxOk === null ? "not checked" : r.bingxOk ? "under us" : "not under us"}`,
+                      r.bingxUid && `BingX ${r.bingxUid}, ${bingxLine(r)}`,
+                      r.telegramChatId && "on Telegram",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -382,11 +394,8 @@ export default function AdminBatchPage() {
               <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}{r.answers.notifiedAt ? " · emailed" : ""}</span>
               <span className="text-[12px] text-white/40">{r.batch === STREAM_BATCH ? "Free weekend" : `Batch ${r.batch}`}, {applied(r.createdAt)}</span>
               <div className="flex flex-wrap gap-2">
-                {r.bingxUid && !r.bingxOk && (
-                  <button disabled={busy === r.id} onClick={() => act(r, "bingx", `Is BingX UID ${r.bingxUid} under TradeVantage? OK puts ${r.name} in the raffle once the seat is paid.`, { ok: true })} className={btn}>UID is ours</button>
-                )}
-                {r.bingxUid && r.bingxOk !== false && (
-                  <button disabled={busy === r.id} onClick={() => act(r, "bingx", `Mark BingX UID ${r.bingxUid} as not under TradeVantage? ${r.name} sees this on their seat page.`, { ok: false })} className={btn}>UID isn't ours</button>
+                {r.bingxUid && r.status === "paid" && (
+                  <button disabled={busy === r.id} onClick={() => act(r, "bingx", r.bingxDoneAt ? `Take ${r.name} out of the finished list? Their place goes to the next one.` : `Did ${r.name} do all three on BingX (KYC, $${BATCH_RACE.deposit} deposit, one trade) under TradeVantage? This gives them the next place.`, { done: !r.bingxDoneAt })} className={btn}>{r.bingxDoneAt ? "Undo BingX" : "BingX done"}</button>
                 )}
                 {r.receiptPath && <button onClick={() => receipt(r)} className={btn}>See receipt</button>}
                 {(r.status === "accepted" || r.status === "expired") && r.payBy && (
@@ -409,7 +418,7 @@ export default function AdminBatchPage() {
                   <dd className="mt-1 whitespace-pre-wrap">{r.answers.process}</dd>
                 </div>)}
                 {r.answers.goal && (<div>
-                  <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">What they want</dt>
+                  <dt className="text-[12px] font-semibold uppercase tracking-[0.08em] text-white/40">{r.answers.process ? "What they want" : "Why they want a seat"}</dt>
                   <dd className="mt-1 whitespace-pre-wrap">{r.answers.goal}</dd>
                 </div>)}
                 {r.answers.follow && (
