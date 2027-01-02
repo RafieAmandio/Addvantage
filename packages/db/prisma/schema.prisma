@@ -780,7 +780,10 @@ model BatchApplication {
   paidAt          DateTime? @map("paid_at") @db.Timestamptz(6)
   referralCode    String?   @map("referral_code")
   referralPercent Int       @default(0) @map("referral_percent")
+  // Their own seat, 1 to BATCH_SEATS. Unique while held, empty once released.
+  seatNo          Int?      @map("seat_no")
 
+  @@unique([batch, seatNo])
   @@unique([batch, email])
   @@index([status])
   @@index([createdAt(sort: Desc)])

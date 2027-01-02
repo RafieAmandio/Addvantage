@@ -41,9 +41,8 @@ export const batchService = {
     if (!batchIsOpen() || !provider) return { sent: 0 };
     const rows = await prisma.batchApplication.findMany({
       where: { batch: BATCH_CURRENT, status: "started", updatedAt: { lt: new Date(Date.now() - REMIND_AFTER_MS) } },
-      select: { id: true, email: true, answers: true, updatedAt: true },
+      select: { id: true, name: true, email: true, answers: true, updatedAt: true },
     });
-    const m = batchUnfinishedEmail();
     let sent = 0;
     for (const r of rows) {
       const answers = r.answers as Saved;
@@ -53,6 +52,7 @@ export const batchService = {
         data: { answers: { ...answers, remindedAt: new Date().toISOString() } },
       });
       if (!count) continue;
+      const m = batchUnfinishedEmail(r.name);
       try {
         await provider.sendHtml({ to: { email: r.email }, subject: m.subject, html: m.html });
         sent++;
@@ -87,7 +87,7 @@ export const batchService = {
       create: { batch: BATCH_CURRENT, email: input.email, ...data, decideAt },
     });
     if (isNew) {
-      const m = batchReceivedEmail();
+      const m = batchReceivedEmail(input.name);
       getEmailProvider()
         ?.sendHtml({ to: { email: input.email }, subject: m.subject, html: m.html })
         .catch((err) => logger.error({ err: String(err) }, "batch: received email failed"));
@@ -107,7 +107,7 @@ export const batchService = {
     if (row.batch === BATCH_CURRENT && input.status === "accepted") await batchSeatsService.acceptByDesk(id);
     return prisma.batchApplication.update({
       where: { id },
-      data: { status: input.status, reviewNote: input.note ?? null, reviewedAt: new Date() },
+      data: { status: input.status, ...(input.status !== "accepted" && { seatNo: null }), reviewNote: input.note ?? null, reviewedAt: new Date() },
     });
   },
 

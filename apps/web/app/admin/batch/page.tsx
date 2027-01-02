@@ -23,6 +23,7 @@ interface Row {
   receiptPath: string | null;
   referralCode: string | null;
   referralPercent: number;
+  seatNo: number | null;
   createdAt: string;
 }
 
@@ -341,6 +342,7 @@ export default function AdminBatchPage() {
                 {(r.referralCode || r.payBy || (r.decideAt && r.status === "submitted")) && (
                   <p className="text-[13px] text-white/50">
                     {[
+                      r.seatNo && `Seat ${r.seatNo}`,
                       r.referralCode && `Referral ${r.referralCode}, ${r.referralPercent}% off`,
                       r.status === "submitted" && r.decideAt && `Answer goes out ${when(r.decideAt)}`,
                       r.status === "accepted" && r.payBy && `${r.receiptPath ? "BCA receipt to check" : `Pays by ${when(r.payBy)}`}, ${Number(r.payUsdt).toFixed(2)} USDT or Rp ${r.payIdr?.toLocaleString("en-US")}`,

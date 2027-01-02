@@ -11,25 +11,39 @@ const MONO = "'SF Mono', Menlo, Consolas, 'Courier New', monospace";
 const SITE = "https://tradevantage.gg";
 const ART = `${SITE}/email/batch`;
 const YELLOW = "#FFD400";
+const CARD = "background:#FFFFFF;border-radius:20px;";
 const URL = `${SITE}/batch`;
 
-function frame(opts: { preheader: string; title: string; body: string; cta?: string; ctaHref?: string; after?: string; foot?: string; art?: [file: string, alt: string]; held?: Date; includes?: boolean }) {
+/** Their golden ticket: name, seat number, and until when it waits for them. */
+function ticket(o: { name?: string | null; seatNo?: number | null; until?: Date }) {
+  const full = (o.name ?? "").trim().replace(/\s+/g, " ");
+  // Only plain names are printed; applicants type this themselves.
+  const name = /^[\p{L}\p{M}'’. -]{2,40}$/u.test(full) ? full : "You";
+  const small = `font-size:14px;line-height:1.4;`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${YELLOW};border-radius:20px;font-family:${SANS};color:${INK};">
+<tr><td valign="bottom" style="padding:20px 8px 18px 18px;"><div style="${small}">Batch ${BATCH_CURRENT}</div><div style="padding:4px 0 0;font-weight:700;font-size:24px;line-height:1.15;letter-spacing:-0.6px;">${name}</div></td>${
+    o.seatNo
+      ? `<td align="right" valign="bottom" style="padding:20px 18px 18px 8px;white-space:nowrap;"><div style="${small}">Seat</div><div style="padding:4px 0 0;font-weight:700;font-size:24px;line-height:1.15;letter-spacing:-0.6px;">${o.seatNo} of ${BATCH_SEATS}</div></td>`
+      : ""
+  }</tr>
+<tr><td colspan="${o.seatNo ? 2 : 1}" style="padding:14px 18px 18px;border-top:2px dashed ${INK};"><div style="${small}">${o.until ? "Claim it before" : "Status"}</div><div style="padding:2px 0 0;font-weight:700;font-size:18px;line-height:1.3;letter-spacing:-0.3px;">${o.until ? wib(o.until) : "Confirmed"}</div></td></tr></table>`;
+}
+
+function frame(opts: { preheader: string; title: string; body: string; cta?: string; ctaHref?: string; after?: string; foot?: string; art?: [file: string, alt: string]; ticket?: { name?: string | null; seatNo?: number | null; until?: Date }; includes?: boolean }) {
   const cta = opts.cta
     ? `<tr><td style="padding:28px 0 0;"><a href="${opts.ctaHref ?? URL}" style="display:inline-block;background:${INK};color:${PAPER};font-family:${SANS};font-weight:600;font-size:15px;text-decoration:none;padding:13px 22px;border-radius:10px;">${opts.cta} &rarr;</a></td></tr>`
     : "";
   const art = opts.art
-    ? `<tr><td style="padding:24px 0 0;line-height:0;font-size:0;"><img src="${ART}/${opts.art[0]}.png" width="480" alt="${opts.art[1]}" style="display:block;width:100%;max-width:480px;height:auto;border:0;" /></td></tr>`
+    ? `<tr><td style="padding:28px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${CARD}"><tr><td style="line-height:0;font-size:0;"><img src="${ART}/${opts.art[0]}" width="480" alt="${opts.art[1]}" style="display:block;width:100%;max-width:480px;height:auto;border:0;border-radius:20px;" /></td></tr></table></td></tr>`
     : "";
-  const held = opts.held
-    ? `<tr><td style="padding:28px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${YELLOW};border-radius:16px;"><tr><td style="padding:18px 22px;font-family:${SANS};color:${INK};"><div style="font-size:14px;line-height:1.4;">Held for you until</div><div style="padding:2px 0 0;font-weight:700;font-size:21px;line-height:1.25;letter-spacing:-0.4px;">${wib(opts.held)}</div></td></tr></table></td></tr>`
-    : "";
+  const held = opts.ticket ? `<tr><td style="padding:28px 0 0;">${ticket(opts.ticket)}</td></tr>` : "";
   const after = opts.after ? `<tr><td style="padding:20px 0 0;">${opts.after}</td></tr>` : "";
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="color-scheme" content="light only" /><title>${opts.title}</title></head>
 <body style="margin:0;padding:0;background:${PAPER};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${opts.preheader}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};"><tr><td align="center" style="padding:40px 24px 48px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:480px;">
-<tr><td><a href="${SITE}"><img src="${SITE}/email/batch-logo.png" width="98" height="27" alt="+vantage" style="display:block;border:0;" /></a></td></tr>
+<tr><td><a href="${SITE}"><img src="${ART}/logo.png" width="90" height="20" alt="+vantage" style="display:block;border:0;" /></a></td></tr>
 ${art}
 <tr><td style="padding:${opts.art ? 32 : 56}px 0 0;font-family:${SANS};font-weight:700;font-size:34px;line-height:1.08;letter-spacing:-1.2px;color:${INK};">${opts.title}</td></tr>
 <tr><td style="padding:16px 0 0;font-family:${SANS};font-size:17px;line-height:1.55;color:${GRAPHITE};">${opts.body}</td></tr>
@@ -43,34 +57,55 @@ ${opts.art ? "" : `<tr><td style="padding:48px 0 0;line-height:0;font-size:0;"><
 }
 
 // What a seat includes, as cards: the mentoring wide, the rest two by two. Tables, because Outlook and Gmail need them.
-const cardText = (name: string, note: string, size: number) =>
-  `<div style="padding:12px 0 0;font-family:${SANS};font-weight:700;font-size:${size}px;line-height:1.25;letter-spacing:-0.3px;color:${INK};">${name}</div><div style="padding:4px 0 0;font-family:${SANS};font-size:14px;line-height:1.45;color:${GRAPHITE};">${note}</div>`;
-const CARD = "background:#FFFFFF;border-radius:20px;";
+// Each pair is two table rows (picture and name, then the line under it), so a name that wraps never pushes its neighbour out of line.
 const INCLUDES = (() => {
+  const img = (art: string, w: number) => `<img src="${ART}/get-${art}.png" width="${w}" alt="" style="display:block;width:100%;max-width:${w}px;height:auto;border:0;" />`;
+  const head = (name: string, size: number) => `<div style="padding:14px 0 0;font-family:${SANS};font-weight:700;font-size:${size}px;line-height:1.25;letter-spacing:-0.3px;color:${INK};">${name}</div>`;
+  const gap = `<td width="12" style="width:12px;font-size:0;line-height:0;">&nbsp;</td>`;
+  const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;table-layout:fixed;margin:0 0 12px;">${rows}</table>`;
   const [first, ...rest] = BATCH_INCLUDES;
-  const small = rest.map(
-    ([art, name, note]) =>
-      `<td width="48.5%" valign="top" style="${CARD}padding:14px 16px 20px;"><img src="${ART}/get-${art}.png" width="200" alt="" style="display:block;width:100%;max-width:200px;height:auto;margin:0 auto;border:0;" />${cardText(name, note, 16)}</td>`,
-  );
-  const gap = `<td width="3%" style="font-size:0;">&nbsp;</td>`;
-  const space = `<tr><td colspan="3" height="12" style="height:12px;font-size:0;line-height:0;">&nbsp;</td></tr>`;
-  return `<tr><td style="padding:48px 0 16px;font-family:${SANS};font-weight:700;font-size:24px;letter-spacing:-0.6px;color:${INK};">What you get</td></tr>
-<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
-<tr><td colspan="3" style="${CARD}padding:20px 22px 24px;"><img src="${ART}/get-${first[0]}.png" width="436" alt="" style="display:block;width:100%;max-width:436px;height:auto;border:0;" />${cardText(first[1], first[2], 20)}</td></tr>
-${space}<tr>${small[0]}${gap}${small[1]}</tr>${space}<tr>${small[2]}${gap}${small[3]}</tr>
-</table></td></tr>`;
+  const pair = (two: typeof rest) =>
+    table(
+      `<tr>${two.map(([art, name]) => `<td valign="top" style="background:#FFFFFF;border-radius:20px 20px 0 0;padding:18px 18px 0;">${img(art, 150)}${head(name, 16)}</td>`).join(gap)}</tr>
+<tr>${two.map(([, , note]) => `<td valign="top" style="background:#FFFFFF;border-radius:0 0 20px 20px;padding:4px 18px 18px;font-family:${SANS};font-size:14px;line-height:1.45;color:${GRAPHITE};">${note}</td>`).join(gap)}</tr>`,
+    );
+  return `<tr><td style="padding:44px 0 16px;font-family:${SANS};font-weight:700;font-size:24px;line-height:1.2;letter-spacing:-0.6px;color:${INK};">What you get</td></tr>
+<tr><td>${table(`<tr><td style="${CARD}padding:18px;">${img(first[0], 444)}${head(first[1], 20)}</td></tr>`)}${pair(rest.slice(0, 2) as typeof rest)}${pair(rest.slice(2) as typeof rest)}</td></tr>`;
 })();
 
-/** Sent once, right after someone joins the waitlist. */
+const payUrl = (token: string) => `${URL}/pay/${token}`;
+const wib = (d: Date) =>
+  `${d.toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })} WIB`;
+
+/** "ada lovelace" is "Ada". Anything that isn't a plain name (links, digits) is left out, since applicants type it themselves. */
+export function firstName(name?: string | null) {
+  const n = name?.trim().split(/\s+/)[0] ?? "";
+  return /^[\p{L}\p{M}'’-]{2,20}$/u.test(n) ? n[0]!.toUpperCase() + n.slice(1) : "";
+}
+/** "Ada, you're in." or, without a usable name, "You're in." */
+const to = (name: string | null | undefined, text: string) => (firstName(name) ? `${firstName(name)}, ${text}` : text[0]!.toUpperCase() + text.slice(1));
+
+/** Live numbers, said only when they say something: people in line, else how few seats are left. */
+export interface BatchLive {
+  left: number;
+  inLine: number;
+}
+export function liveLine({ left, inLine }: BatchLive) {
+  if (inLine > 0) return `${inLine === 1 ? "1 person is" : `${inLine} people are`} in line for a seat right now.`;
+  return left > 0 && left <= 20 ? `Only ${left} of ${BATCH_SEATS} seats left.` : "";
+}
+const live = (l: BatchLive) => (liveLine(l) ? ` <strong style="color:${INK};">${liveLine(l)}</strong>` : "");
+
+/** Sent once, right after someone joins the waitlist. We only have their email here, so no name. */
 export function batchWaitlistJoinedEmail() {
   return {
-    subject: `You're on the Batch ${BATCH_CURRENT} list`,
+    subject: `You're on the list for Batch ${BATCH_CURRENT}`,
     html: frame({
-      preheader: `Applications open ${BATCH_STARTS}, 00:00 WIB.`,
-      art: ["joined", "A closed door, light showing under it"],
+      preheader: `${BATCH_SEATS} seats. You'll know when it opens.`,
+      art: ["joined.png", "A closed door, light showing under it"],
       includes: true,
       title: "You&rsquo;re on the list.",
-      body: `Applications for Batch ${BATCH_CURRENT} open ${BATCH_STARTS}, 00:00&nbsp;WIB. We&rsquo;ll email you then. ${BATCH_WHY}`,
+      body: `Batch ${BATCH_CURRENT} opens ${BATCH_STARTS}, 00:00&nbsp;WIB, and we&rsquo;ll email you when it does. ${BATCH_WHY} Being on the list doesn&rsquo;t hold one for you, so be quick.`,
     }),
   };
 }
@@ -78,117 +113,116 @@ export function batchWaitlistJoinedEmail() {
 /** Sent to the whole waitlist when applications open. */
 export function batchWaitlistOpenEmail() {
   return {
-    subject: `Batch ${BATCH_CURRENT} applications are open`,
+    subject: `Batch ${BATCH_CURRENT} is open. ${BATCH_SEATS} seats.`,
     html: frame({
-      preheader: `${BATCH_SEATS} seats.`,
-      art: ["open", "The door wide open, yellow light coming through"],
+      preheader: "Your invitation to apply.",
+      art: ["open.png", "An open envelope with a golden ticket inside"],
       includes: true,
-      title: "Applications are open.",
-      body: `${BATCH_WHY} The application takes a few minutes, and you get your answer by email within six hours.`,
-      cta: "Apply now",
+      title: `Your invitation to Batch ${BATCH_CURRENT}.`,
+      body: `Applications just opened. ${BATCH_WHY} Once they&rsquo;re taken, everyone else waits in line. Apply now and you get a private answer within six hours.`,
+      cta: "Apply for a seat",
     }),
   };
 }
 
-/** Sent once to someone who started an application and stopped. */
-export function batchUnfinishedEmail() {
+/** One reminder to someone who started an application and stopped. */
+export function batchUnfinishedEmail(name?: string | null) {
   return {
-    subject: `Your Batch ${BATCH_CURRENT} application isn't finished`,
+    subject: to(name, "no seat is being held for you yet"),
     html: frame({
-      preheader: "Pick up where you left off.",
-      art: ["unfinished", "A yellow armchair, half of it only drawn in outline"],
-      title: "Pick up where you left off.",
-      body: `You started an application for Batch ${BATCH_CURRENT} but didn&rsquo;t send it. Changed your mind? Ignore this, we won&rsquo;t remind you again.`,
-      cta: "Finish it",
+      preheader: "Your application isn't sent.",
+      art: ["unfinished.png", "A yellow armchair, half of it only drawn in outline"],
+      title: to(name, "you stopped halfway."),
+      body: `Your application for Batch ${BATCH_CURRENT} isn&rsquo;t sent, so no seat is being held for you. There are only ${BATCH_SEATS}. Changed your mind? Ignore this, we won&rsquo;t remind you again.`,
+      cta: "Finish my application",
       ctaHref: `${URL}#apply`,
     }),
   };
 }
 
-const payUrl = (token: string) => `${URL}/pay/${token}`;
-const wib = (d: Date) =>
-  `${d.toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })} WIB`;
-
 /** Right after someone applies. */
-export function batchReceivedEmail() {
+export function batchReceivedEmail(name?: string | null) {
   return {
-    subject: "We have your application",
+    subject: to(name, "we have your application"),
     html: frame({
-      preheader: "Your answer comes within six hours.",
-      art: ["received", "An hourglass with yellow sand"],
+      preheader: "Your private answer comes within six hours.",
+      art: ["received.png", "An hourglass with yellow sand"],
       includes: true,
-      title: "We have your application.",
-      body: `Within six hours we&rsquo;ll email you whether you get a seat. ${BATCH_WHY}`,
+      title: to(name, "we have your application."),
+      body: `Within six hours you get a private answer: a seat, or a place in line. ${BATCH_WHY}`,
     }),
   };
 }
 
 /** They got a seat: where to pay and by when. */
-export function batchSeatEmail(o: { token: string; payBy: Date }) {
+export function batchSeatEmail(o: { token: string; payBy: Date; name?: string | null; seatNo?: number | null }) {
   return {
-    subject: `You have a seat in Batch ${BATCH_CURRENT}`,
+    subject: to(o.name, `you made it. One of ${BATCH_SEATS}`),
     html: frame({
-      preheader: `Held for you until ${wib(o.payBy)}.`,
-      art: ["seat", "A yellow armchair on a plinth"],
-      held: o.payBy,
+      preheader: `Yours until ${wib(o.payBy)}.`,
+      art: ["seat.gif", "A yellow armchair on a podium, a laurel wreath behind it, confetti falling"],
+      ticket: { name: o.name, seatNo: o.seatNo, until: o.payBy },
       includes: true,
-      title: "You have a seat.",
-      body: `One of the ${BATCH_SEATS} seats is yours if you pay in time. After that it goes to the next person in line.`,
-      cta: "Pay for my seat",
+      title: to(o.name, "you made it."),
+      body: `Only ${BATCH_SEATS} traders get a seat in Batch ${BATCH_CURRENT}, and you&rsquo;re one of them. Congratulations. This ticket has your name on it, and there&rsquo;s no public checkout: the link below is yours alone.`,
+      cta: "Claim my seat",
       ctaHref: payUrl(o.token),
     }),
   };
 }
 
 /** Every seat is taken: they are in line. */
-export function batchFullEmail() {
+export function batchFullEmail(name?: string | null) {
   return {
-    subject: `Batch ${BATCH_CURRENT} is full for now`,
+    subject: to(name, "every seat is taken. You're in line"),
     html: frame({
-      preheader: "You're in line.",
-      art: ["full", "A row of taken chairs, the last place only an outline"],
-      title: "All seats are taken. You&rsquo;re in line.",
-      body: `All ${BATCH_SEATS} seats are held right now. People have ${BATCH_PAY_DAYS} days to pay, so some may open up. If one does and it&rsquo;s your turn, we&rsquo;ll email you.`,
+      preheader: "We'll email you if a seat opens.",
+      art: ["full.png", "A row of dark armchairs, all taken"],
+      title: to(name, "every seat is taken."),
+      body: `All ${BATCH_SEATS} seats are held right now, so we put you in line. Everyone has ${BATCH_PAY_DAYS} days to pay. If someone doesn&rsquo;t, their seat moves down the line, and we email you the moment it&rsquo;s your turn.`,
     }),
   };
 }
 
-export function batchPayReminderEmail(o: { token: string; payBy: Date; last: boolean }) {
+export function batchPayReminderEmail(o: { token: string; payBy: Date; last: boolean; name?: string | null; seatNo?: number | null; live: BatchLive }) {
   return {
-    subject: o.last ? "Last day to keep your seat" : "Your seat is still waiting",
+    subject: to(o.name, o.last ? "this is the last day for your seat" : "your seat is still reserved"),
     html: frame({
-      preheader: `Held until ${wib(o.payBy)}.`,
-      art: o.last ? ["last-day", "The yellow armchair at night, lit by a lamp"] : ["reminder", "The yellow armchair next to a clock"],
-      held: o.payBy,
-      title: o.last ? "Last day to keep your seat." : "Your seat is still waiting.",
-      body: `${BATCH_WHY} If you don&rsquo;t pay in time, yours goes to the next person in line.`,
-      cta: "Pay for my seat",
+      preheader: `Yours until ${wib(o.payBy)}.`,
+      art: o.last ? ["last-day.png", "The yellow armchair at night, lit by a lamp"] : ["reminder.png", "The yellow armchair next to a clock"],
+      ticket: { name: o.name, seatNo: o.seatNo, until: o.payBy },
+      title: to(o.name, o.last ? "this is the last day." : "your seat is still reserved."),
+      body: o.last
+        ? `When the time runs out, we release your seat, and we can&rsquo;t promise you another one.${live(o.live)}`
+        : `We&rsquo;re holding one of only ${BATCH_SEATS} seats for you. Nobody else can take it until the time runs out. After that, it&rsquo;s no longer yours.${live(o.live)}`,
+      cta: "Claim my seat",
       ctaHref: payUrl(o.token),
     }),
   };
 }
 
 /** Three days passed without a payment. */
-export function batchReleasedEmail() {
+export function batchReleasedEmail(name?: string | null) {
   return {
-    subject: "Your seat was released",
+    subject: to(name, "your seat was released"),
     html: frame({
-      preheader: "We didn't get your payment in time.",
-      art: ["released", "An empty plinth, the yellow armchair now on the next one"],
-      title: "Your seat was released.",
-      body: `We didn&rsquo;t get your payment in time, so the seat goes to the next person in line. Already paid? Message <a href="https://t.me/amandiooo" style="color:${INK};font-weight:600;">@amandiooo</a> on Telegram and we&rsquo;ll sort it out.`,
+      preheader: "The time to pay ran out.",
+      art: ["released.png", "An empty plinth, the yellow armchair now on the next one"],
+      title: to(name, "your seat was released."),
+      body: `The time to pay ran out, so your seat is open to someone else now. Already paid? Message <a href="https://t.me/amandiooo" style="color:${INK};font-weight:600;">@amandiooo</a> on Telegram and we&rsquo;ll sort it out.`,
     }),
   };
 }
 
-export function batchPaidEmail() {
+export function batchPaidEmail(name?: string | null, seatNo?: number | null) {
   return {
-    subject: `You're in Batch ${BATCH_CURRENT}`,
+    subject: to(name, `you're in. Welcome to Batch ${BATCH_CURRENT}`),
     html: frame({
-      preheader: "We got your payment.",
-      art: ["paid", "The yellow armchair next to a trading desk with two screens"],
-      title: "You&rsquo;re in.",
-      body: `We got your payment, and your seat in Batch ${BATCH_CURRENT} is yours. We&rsquo;ll message you on Telegram with what happens next.`,
+      preheader: `One of ${BATCH_SEATS}.`,
+      art: ["paid.png", "The yellow armchair next to a trading desk with two screens"],
+      ticket: { name, seatNo },
+      title: to(name, "you&rsquo;re in."),
+      body: `You&rsquo;re one of ${BATCH_SEATS}. We got your payment, and your seat in Batch ${BATCH_CURRENT} is yours. We&rsquo;ll message you on Telegram with what happens next.`,
     }),
   };
 }

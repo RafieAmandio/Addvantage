@@ -10,7 +10,8 @@ ADD COLUMN     "pay_usdt" DECIMAL(10,2),
 ADD COLUMN     "payment_method" TEXT,
 ADD COLUMN     "receipt_path" TEXT,
 ADD COLUMN     "referral_code" TEXT,
-ADD COLUMN     "referral_percent" INTEGER NOT NULL DEFAULT 0;
+ADD COLUMN     "referral_percent" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "seat_no" INTEGER;
 
 -- CreateTable
 CREATE TABLE "batch_transfers" (
@@ -39,6 +40,9 @@ CREATE UNIQUE INDEX "batch_applications_pay_token_key" ON "batch_applications"("
 
 -- CreateIndex
 CREATE UNIQUE INDEX "batch_applications_pay_usdt_key" ON "batch_applications"("pay_usdt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "batch_applications_batch_seat_no_key" ON "batch_applications"("batch", "seat_no");
 
 -- Row Level Security: service-role-only tables (no policies), like batch_applications.
 ALTER TABLE "batch_transfers" ENABLE ROW LEVEL SECURITY;

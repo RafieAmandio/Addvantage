@@ -101,10 +101,10 @@ export default function BatchPage() {
           </div>
           <ul className="grid grid-cols-2 gap-3 md:gap-4">
             {BATCH_INCLUDES.map(([art, name, note], i) => (
-              <li key={art} className={`rounded-[24px] bg-[#fff] p-4 pb-5 md:p-6 ${i ? "" : "col-span-2"}`}>
+              <li key={art} className={`row-span-3 grid grid-rows-subgrid gap-0 rounded-[24px] bg-[#fff] p-5 md:p-6 ${i ? "" : "col-span-2"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/email/batch/get-${art}.png`} alt="" width={i ? 200 : 436} height={i ? 150 : 220} loading="lazy" className="mx-auto h-auto max-w-full" />
-                <h3 className={`mt-3 font-semibold leading-[1.25] tracking-[-0.015em] ${i ? "text-[17px]" : "text-[21px]"}`}>{name}</h3>
+                <img src={`/email/batch/get-${art}.png`} alt="" width={i ? 150 : 444} height={i ? 113 : 190} loading="lazy" className="h-auto max-w-full" />
+                <h3 className={`mt-4 font-semibold leading-[1.25] tracking-[-0.015em] ${i ? "text-[17px]" : "text-[21px]"}`}>{name}</h3>
                 <p className="mt-1 text-[15px] leading-[1.45] text-tv-graphite">{note}</p>
               </li>
             ))}

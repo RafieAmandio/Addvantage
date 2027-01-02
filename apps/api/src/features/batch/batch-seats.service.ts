@@ -57,6 +57,12 @@ export function priceFor(percent: number, cents = randomInt(1, 200)) {
 }
 
 const seatsTaken = () => prisma.batchApplication.count({ where: { batch, status: { in: ["accepted", "paid"] } } });
+/** The lowest seat number nobody holds, or null when every one is taken. The database refuses a number given twice. */
+async function freeSeat() {
+  const held = new Set((await prisma.batchApplication.findMany({ where: { batch, seatNo: { not: null } }, select: { seatNo: true } })).map((r) => r.seatNo));
+  for (let n = 1; n <= BATCH_SEATS; n++) if (!held.has(n)) return n;
+  return null;
+}
 const PERSON = { id: true, email: true, name: true, status: true, decideAt: true, referralPercent: true } as const;
 type Person = { id: string; email: string; name: string; status: string; decideAt: Date | null; referralPercent: number };
 
@@ -64,31 +70,35 @@ type Person = { id: string; email: string; name: string; status: string; decideA
 async function giveSeat(p: Person, now: number): Promise<boolean> {
   const payBy = new Date(now + BATCH_PAY_DAYS * 24 * HOUR);
   const token = randomUUID();
+  let seatNo: number | null = null;
   const hold = async (tries = 8): Promise<number> => {
+    seatNo = await freeSeat();
+    if (!seatNo) return 0;
     const price = priceFor(p.referralPercent);
     try {
       const { count } = await prisma.batchApplication.updateMany({
         where: { id: p.id, status: p.status },
-        data: { status: "accepted", acceptedAt: new Date(now), payBy, payToken: token, payUsdt: price.usdt, payIdr: price.idr, payReminded: 0, receiptPath: null, paymentMethod: null },
+        data: { status: "accepted", seatNo, acceptedAt: new Date(now), payBy, payToken: token, payUsdt: price.usdt, payIdr: price.idr, payReminded: 0, receiptPath: null, paymentMethod: null },
       });
       return count;
     } catch (err) {
-      // Someone else holds this exact amount: draw another.
+      // Someone else holds this exact amount or just took this seat: draw another.
       if ((err as { code?: string }).code === "P2002" && tries > 1) return hold(tries - 1);
       throw err;
     }
   };
   if (!(await hold())) return false;
-  if (await trySend(p.email, batchSeatEmail({ token, payBy }), "seat")) return true;
+  if (await trySend(p.email, batchSeatEmail({ token, payBy, name: p.name, seatNo }), "seat")) return true;
   await prisma.batchApplication.update({
     where: { id: p.id },
-    data: { status: p.status, acceptedAt: null, payBy: null, payToken: null, payUsdt: null, payIdr: null, decideAt: new Date(now + RETRY_MS) },
+    data: { status: p.status, seatNo: null, acceptedAt: null, payBy: null, payToken: null, payUsdt: null, payIdr: null, decideAt: new Date(now + RETRY_MS) },
   });
   return false;
 }
 
 async function markPaid(id: string, method: "usdt" | "bca") {
-  const { count } = await prisma.batchApplication.updateMany({ where: { id, paidAt: null }, data: { status: "paid", paidAt: new Date(), paymentMethod: method } });
+  const row = await prisma.batchApplication.findUnique({ where: { id }, select: { seatNo: true } });
+  const { count } = await prisma.batchApplication.updateMany({ where: { id, paidAt: null }, data: { status: "paid", seatNo: row?.seatNo ?? (await freeSeat()), paidAt: new Date(), paymentMethod: method } });
   return count > 0;
 }
 
@@ -111,7 +121,7 @@ export const batchSeatsService = {
   },
 
   /** Answers everyone whose timer ran out: a seat while there are seats, otherwise a place in line. */
-  // ponytail: count-then-write in one server's job; during the seconds a deploy overlaps two servers it could hold a 51st seat.
+  // Two servers at once (a deploy) still cannot give a 51st seat: seat numbers are unique and stop at BATCH_SEATS.
   async answerDue(now = Date.now()) {
     const due = await prisma.batchApplication.findMany({
       where: { batch, status: "submitted", decideAt: { lte: new Date(now) } },
@@ -126,7 +136,7 @@ export const batchSeatsService = {
         continue;
       }
       const { count } = await prisma.batchApplication.updateMany({ where: { id: p.id, status: "submitted" }, data: { status: "waitlisted" } });
-      if (!count || (await trySend(p.email, batchFullEmail(), "full"))) continue;
+      if (!count || (await trySend(p.email, batchFullEmail(p.name), "full"))) continue;
       await prisma.batchApplication.update({ where: { id: p.id }, data: { status: "submitted", decideAt: new Date(now + RETRY_MS) } });
     }
   },
@@ -135,14 +145,16 @@ export const batchSeatsService = {
   async remindToPay(now = Date.now()) {
     const rows = await prisma.batchApplication.findMany({
       where: { batch, status: "accepted", receiptPath: null, payReminded: { lt: 2 }, payBy: { gt: new Date(now), lte: new Date(now + 48 * HOUR) } },
-      select: { id: true, email: true, payBy: true, payToken: true, payReminded: true },
+      select: { id: true, name: true, email: true, payBy: true, payToken: true, payReminded: true, seatNo: true },
     });
+    if (!rows.length) return;
+    const live = { left: BATCH_SEATS - (await seatsTaken()), inLine: await prisma.batchApplication.count({ where: { batch, status: "waitlisted" } }) };
     for (const r of rows) {
       const last = r.payBy!.getTime() - now <= 24 * HOUR;
       const stage = last ? 2 : 1;
       if (r.payReminded >= stage) continue;
       const { count } = await prisma.batchApplication.updateMany({ where: { id: r.id, status: "accepted", payReminded: r.payReminded }, data: { payReminded: stage } });
-      if (count) await trySend(r.email, batchPayReminderEmail({ token: r.payToken!, payBy: r.payBy!, last }), "pay reminder");
+      if (count) await trySend(r.email, batchPayReminderEmail({ token: r.payToken!, payBy: r.payBy!, last, name: r.name, seatNo: r.seatNo, live }), "pay reminder");
     }
   },
 
@@ -150,11 +162,11 @@ export const batchSeatsService = {
   async releaseUnpaid(now = Date.now()) {
     const rows = await prisma.batchApplication.findMany({
       where: { batch, status: "accepted", receiptPath: null, payBy: { lte: new Date(now) } },
-      select: { id: true, email: true },
+      select: { id: true, name: true, email: true },
     });
     for (const r of rows) {
-      const { count } = await prisma.batchApplication.updateMany({ where: { id: r.id, status: "accepted", receiptPath: null }, data: { status: "expired" } });
-      if (count) await trySend(r.email, batchReleasedEmail(), "released");
+      const { count } = await prisma.batchApplication.updateMany({ where: { id: r.id, status: "accepted", receiptPath: null }, data: { status: "expired", seatNo: null } });
+      if (count) await trySend(r.email, batchReleasedEmail(r.name), "released");
     }
   },
 
@@ -170,13 +182,14 @@ export const batchSeatsService = {
       if (seen.has(t.txId) || Number(t.amount) < 10) continue;
       const match = await prisma.batchApplication.findFirst({
         where: { batch, payUsdt: t.amount, paidAt: null, acceptedAt: { lte: t.sentAt } },
-        select: { id: true, name: true, email: true, status: true },
+        select: { id: true, name: true, email: true, status: true, seatNo: true },
       });
+      const seatNo = match && (match.seatNo ?? (await freeSeat()));
       // Recorded and paid together, so a transfer can neither be counted twice nor lost in between.
       const ok = await prisma
         .$transaction([
           prisma.batchTransfer.create({ data: { txId: t.txId, amount: t.amount, sentAt: t.sentAt, applicationId: match?.id ?? null } }),
-          ...(match ? [prisma.batchApplication.update({ where: { id: match.id }, data: { status: "paid", paidAt: new Date(), paymentMethod: "usdt" } })] : []),
+          ...(match ? [prisma.batchApplication.update({ where: { id: match.id }, data: { status: "paid", seatNo, paidAt: new Date(), paymentMethod: "usdt" } })] : []),
         ])
         .then(
           () => true,
@@ -193,7 +206,7 @@ export const batchSeatsService = {
         continue;
       }
       logger.info({ id: match.id }, "batch: paid in usdt");
-      await trySend(match.email, batchPaidEmail(), "paid");
+      await trySend(match.email, batchPaidEmail(match.name, seatNo), "paid");
       const late = match.status !== "accepted";
       void notifyBatchPaymentWhatsApp("Batch seat paid", [`Name: ${match.name}`, `Amount: ${amount}`, `Seats taken: ${await seatsTaken()} of ${BATCH_SEATS}`, late ? "Paid after the seat was released, so check the seat count." : "", link].filter(Boolean), late);
     }
@@ -202,10 +215,10 @@ export const batchSeatsService = {
   async payView(token: string): Promise<BatchPayView> {
     const r = await prisma.batchApplication.findUnique({
       where: { payToken: token },
-      select: { name: true, status: true, payBy: true, payUsdt: true, payIdr: true, referralPercent: true, receiptPath: true },
+      select: { name: true, status: true, payBy: true, payUsdt: true, payIdr: true, referralPercent: true, receiptPath: true, seatNo: true },
     });
     if (!r?.payBy) throw new AppError("Payment page not found", 404);
-    return { name: r.name, status: r.status as BatchStatus, payBy: r.payBy.toISOString(), usdt: Number(r.payUsdt), idr: r.payIdr ?? 0, percent: r.referralPercent, hasReceipt: !!r.receiptPath };
+    return { name: r.name, seatNo: r.seatNo, status: r.status as BatchStatus, payBy: r.payBy.toISOString(), usdt: Number(r.payUsdt), idr: r.payIdr ?? 0, percent: r.referralPercent, hasReceipt: !!r.receiptPath };
   },
 
   /** A BCA receipt: the seat stays held until the desk has checked the bank account. */
@@ -236,7 +249,8 @@ export const batchSeatsService = {
     if (!r || r.batch !== batch) throw new AppError("Application not found", 404);
     if (r.status !== "accepted" && r.status !== "expired") throw new AppError(`This application is ${r.status}`, 409);
     if (!(await markPaid(id, method))) throw new AppError("Already paid", 409);
-    const emailSent = await trySend(r.email, batchPaidEmail(), "paid");
+    const { seatNo } = await prisma.batchApplication.findUniqueOrThrow({ where: { id }, select: { seatNo: true } });
+    const emailSent = await trySend(r.email, batchPaidEmail(r.name, seatNo), "paid");
     void notifyBatchPaymentWhatsApp("Batch seat paid", [`Name: ${r.name}`, `Method: ${method.toUpperCase()}, confirmed by the desk`, `Seats taken: ${await seatsTaken()} of ${BATCH_SEATS}`]);
     return { emailSent };
   },

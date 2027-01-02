@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { API_BASE } from "@/lib/api/client";
 import { PAYMENT_DESTINATIONS } from "@/features/early-access/content";
-import { BATCH_CURRENT, USDT_WALLET, type BatchPayView } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_SEATS, USDT_WALLET, type BatchPayView } from "@tradevantage/shared/schema";
 
 const wib = (iso: string) =>
   `${new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} WIB`;
@@ -60,9 +60,9 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
 
   return (
     <div className="mx-auto max-w-[520px] pt-16 md:pt-20">
-      <h1 className="text-[clamp(2.5rem,7vw,4rem)] font-semibold leading-[1] tracking-[-0.04em]">{first}, you have a seat.</h1>
+      <h1 className="text-[clamp(2.5rem,7vw,4rem)] font-semibold leading-[1] tracking-[-0.04em]">{first}, you made it.</h1>
       <p className="mt-5 text-[18px] leading-[1.5] text-tv-graphite">
-        Held for you until <strong className="text-tv-ink">{wib(view.payBy)}</strong>.
+        {view.seatNo ? `Seat ${view.seatNo} of ${BATCH_SEATS} is` : "Your seat is"} held for you until <strong className="text-tv-ink">{wib(view.payBy)}</strong>.
       </p>
 
       <div role="radiogroup" aria-label="How to pay" className="mt-10 grid grid-cols-2 gap-1 rounded-full bg-tv-shadow p-1">

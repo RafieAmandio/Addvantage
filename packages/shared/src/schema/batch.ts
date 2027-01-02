@@ -15,13 +15,13 @@ export const batchIsOpen = (now = Date.now()) => now >= Date.parse(BATCH_OPENS_A
 
 export const BATCH_SEATS = 50;
 /** Why there is a limit at all. True, and said everywhere the limit is. */
-export const BATCH_WHY = `Anthony mentors every member one on one, so there are only ${BATCH_SEATS} seats.`;
-/** What a seat includes: picture, name, one line. Same list on the site and in the emails. */
+export const BATCH_WHY = `The mentoring is one on one, so there are only ${BATCH_SEATS} seats.`;
+/** What a seat includes: picture, name, one line (may be empty). Same list on the site and in the emails. */
 export const BATCH_INCLUDES = [
-  ["mentoring", "One-on-one mentoring", "With Anthony, on your own trades."],
-  ["library", "The education library", "Every module, to watch in your own time."],
+  ["mentoring", "One-on-one mentoring", ""],
+  ["library", "Education library", "Every module, to watch in your own time."],
   ["tools", "News and tools", "What moves the market, and the economic calendar."],
-  ["channels", "The private channels", "Closed to the public."],
+  ["channels", "Private channels", "Closed to the public."],
   ["classes", "Live classes", "Optional. Join when you want."],
 ] as const;
 /** Full price. A referral code takes a percentage off; each person's USDT price is then a few cents lower, to tell payments apart. */
@@ -104,6 +104,7 @@ export type BatchReferralInput = z.infer<typeof BatchReferralSchema>;
 /** What someone sees on their own payment page. */
 export interface BatchPayView {
   name: string;
+  seatNo: number | null;
   status: BatchStatus;
   payBy: string;
   usdt: number;
