@@ -17,5 +17,5 @@ export function getEmailProvider(): EmailProvider | null {
 }
 
 export type { EmailProvider, SendTemplateOpts, SendHtmlOpts, SendResult } from "./types.js";
-export { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, batchUnfinishedEmail, streamAcceptedEmail, dunningEmail, renewalReminderEmail, invoiceCreatedEmail, verifyEmailTemplate, earlyAccessConfirmationEmail, earlyAccessInvoiceEmail, earlyAccessCredentialsEmail } from "./templates/index.js";
+export { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, batchReceivedEmail, batchSeatEmail, batchFullEmail, batchPayReminderEmail, batchReleasedEmail, batchPaidEmail, batchUnfinishedEmail, streamAcceptedEmail, dunningEmail, renewalReminderEmail, invoiceCreatedEmail, verifyEmailTemplate, earlyAccessConfirmationEmail, earlyAccessInvoiceEmail, earlyAccessCredentialsEmail } from "./templates/index.js";
 export type { DunningParams, RenewalReminderParams, InvoiceCreatedParams, VerifyEmailParams, EarlyAccessConfirmationParams, EarlyAccessInvoiceParams, EarlyAccessCredentialsParams } from "./templates/index.js";

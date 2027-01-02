@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { API_BASE, getAccessToken } from "@/lib/api/client";
-import { BATCH_CURRENT, BATCH_EXPERIENCE_LABELS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_EXPERIENCE_LABELS, BATCH_SEATS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
 
 interface Row {
   id: string;
@@ -15,6 +15,14 @@ interface Row {
   answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string }; notifiedAt?: string; remindedAt?: string };
   status: string;
   reviewNote: string | null;
+  decideAt: string | null;
+  payBy: string | null;
+  payUsdt: string | null;
+  payIdr: number | null;
+  paymentMethod: string | null;
+  receiptPath: string | null;
+  referralCode: string | null;
+  referralPercent: number;
   createdAt: string;
 }
 
@@ -29,9 +37,10 @@ async function apiFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
   return json.data as T;
 }
 
-const STATUS_STYLES: Record<string, string> = { submitted: "text-brand", accepted: "text-up", waitlisted: "text-white/60", declined: "text-down" };
+const STATUS_STYLES: Record<string, string> = { submitted: "text-brand", accepted: "text-up", paid: "text-up", expired: "text-down", waitlisted: "text-white/60", declined: "text-down" };
 const btn =
   "inline-flex h-8 items-center rounded-full border border-white/[0.14] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-raised disabled:opacity-40";
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const applied = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 interface WaitRow {
@@ -123,6 +132,89 @@ function Funnel({ rows }: { rows: Row[] }) {
   );
 }
 
+/** Seats held and paid, out of the real limit. */
+function Seats({ rows }: { rows: Row[] }) {
+  const n = (s: string) => rows.filter((r) => r.batch === BATCH_CURRENT && r.status === s).length;
+  const paid = n("paid");
+  const held = n("accepted");
+  return (
+    <section className="rounded-xl border border-white/[0.08] px-4 py-4">
+      <p className="text-[15px] font-medium text-white">
+        {paid + held} of {BATCH_SEATS} seats taken
+      </p>
+      <div aria-hidden className="mt-3 flex h-2 overflow-hidden rounded-full bg-white/[0.08]">
+        <div className="bg-brand" style={{ width: `${(paid / BATCH_SEATS) * 100}%` }} />
+        <div className="bg-white/40" style={{ width: `${(held / BATCH_SEATS) * 100}%` }} />
+      </div>
+      <p className="mt-3 text-[13px] text-white/50">
+        {paid} paid, {held} waiting for payment, {n("submitted")} waiting for an answer, {n("waitlisted")} in line, {n("expired")} ran out of time.
+      </p>
+    </section>
+  );
+}
+
+interface Referral {
+  code: string;
+  owner: string;
+  percent: number;
+  active: boolean;
+}
+
+/** Referral codes: a discount, and first in line once the batch is full. Saving an existing code changes it. */
+function Referrals({ rows }: { rows: Row[] }) {
+  const [codes, setCodes] = useState<Referral[]>([]);
+  const [f, setF] = useState({ code: "", owner: "", percent: "10" });
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = useCallback(() => apiFetch<Referral[]>("/batch/admin/referrals").then(setCodes, (e) => setMsg(e.message)), []);
+  useEffect(() => {
+    load();
+  }, [load]);
+  const save = (r: { code: string; owner: string; percent: number | string; active: boolean }) =>
+    apiFetch("/batch/admin/referrals", { method: "POST", body: JSON.stringify(r) }).then(
+      () => {
+        setMsg(null);
+        return load();
+      },
+      (e) => setMsg(e.message),
+    );
+  const field = "h-10 w-full rounded-lg border border-white/[0.14] bg-transparent px-3 text-[16px] text-white placeholder:text-white/40 md:text-[14px]";
+  return (
+    <section className="rounded-xl border border-white/[0.08] px-4 py-4">
+      <p className="text-[15px] font-medium text-white">Referral codes</p>
+      <form
+        className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_6.5rem_auto]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save({ ...f, active: true }).then(() => setF({ code: "", owner: "", percent: f.percent }));
+        }}
+      >
+        <input required aria-label="Code" placeholder="Code" className={cn(field, "uppercase")} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />
+        <input required aria-label="Whose code" placeholder="Whose code" className={field} value={f.owner} onChange={(e) => setF({ ...f, owner: e.target.value })} />
+        <label className="relative">
+          <input required aria-label="Percent off" type="number" min={1} max={90} className={cn(field, "pr-14")} value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value })} />
+          <span aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-white/50">% off</span>
+        </label>
+        <button className={cn(btn, "h-10 justify-center border-brand text-brand")}>Add code</button>
+      </form>
+      {msg && <p role="alert" className="mt-2 text-[13px] text-down">{msg}</p>}
+      <ul className="mt-3 divide-y divide-white/[0.08]">
+        {codes.map((c) => {
+          const used = rows.filter((r) => r.referralCode === c.code);
+          return (
+            <li key={c.code} className={cn("flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5 text-[14px] text-white", !c.active && "opacity-50")}>
+              <span className="font-medium">{c.code}</span>
+              <span className="flex-1 text-white/50">
+                {c.owner}, {c.percent}% off, {used.length} applied, {used.filter((r) => r.status === "paid").length} paid
+              </span>
+              <button onClick={() => save({ ...c, active: !c.active })} className={btn}>{c.active ? "Turn off" : "Turn on"}</button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** Stream results: one button that emails every accepted stream applicant not emailed yet. */
 function StreamResults({ rows, reload }: { rows: Row[]; reload: () => Promise<void> }) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -178,7 +270,8 @@ export default function AdminBatchPage() {
   }, [load]);
 
   async function review(r: Row, status: "accepted" | "waitlisted" | "declined") {
-    const note = prompt(`Mark ${r.name || r.email} as ${status}? Optional note for the desk (not sent to the applicant):`);
+    const seat = status === "accepted" && r.batch === BATCH_CURRENT;
+    const note = prompt(`${seat ? `Give ${r.name || r.email} a seat now? This emails them the payment link.` : status === "waitlisted" && r.batch === BATCH_CURRENT ? `Put ${r.name || r.email} in line? They get a seat, and the email, as soon as one is free.` : `Mark ${r.name || r.email} as ${status}? Nothing is sent to them.`} Optional note for the desk:`);
     if (note === null) return;
     setBusy(r.id);
     try {
@@ -191,19 +284,46 @@ export default function AdminBatchPage() {
     }
   }
 
+  async function act(r: Row, path: string, ask: string, body?: object) {
+    if (!confirm(ask)) return;
+    setBusy(r.id);
+    setError(null);
+    try {
+      await apiFetch(`/batch/admin/${r.id}/${path}`, { method: "POST", body: JSON.stringify(body ?? {}) });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Request failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function receipt(r: Row) {
+    // Opened first, so the browser does not block it as a popup.
+    const tab = window.open("", "_blank");
+    try {
+      const { url } = await apiFetch<{ url: string }>(`/batch/admin/${r.id}/receipt`);
+      if (tab) tab.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setError(e instanceof Error ? e.message : "Request failed");
+    }
+  }
+
   const count = (s: string) => rows.filter((r) => r.status === s).length;
   const visible = filter === "all" ? rows : rows.filter((r) => r.status === filter);
 
   return (
     <div className="space-y-4">
       {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
+      <Seats rows={rows} />
       <Funnel rows={rows} />
+      <Referrals rows={rows} />
       <StreamResults rows={rows} reload={load} />
       <Waitlist />
       <div className="flex flex-wrap gap-2">
-        {["submitted", "started", "accepted", "waitlisted", "declined", "all"].map((s) => (
+        {["submitted", "accepted", "paid", "waitlisted", "expired", "started", "declined", "all"].map((s) => (
           <button key={s} onClick={() => setFilter(s)} className={cn(btn, filter === s && "bg-white !text-[#111214] hover:bg-white")}>
-            {s === "submitted" ? "To review" : s === "started" ? "Unfinished" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
+            {s === "submitted" ? "Waiting for answer" : s === "accepted" ? "Waiting for payment" : s === "waitlisted" ? "In line" : s === "expired" ? "Ran out of time" : s === "started" ? "Unfinished" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
           </button>
         ))}
       </div>
@@ -218,13 +338,34 @@ export default function AdminBatchPage() {
                 <p className="truncate text-[13px] text-white/50">
                   {r.name && `${r.email} · ${r.contact} · `}{r.status === "started" ? `Stopped at: ${r.batch === STREAM_BATCH ? "step 2" : stoppedAt(r)}${r.answers.remindedAt ? " · reminded" : ""}` : r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")}${r.answers.broker ? ` · ${r.answers.broker}` : ""}` : "Only step 1"}
                 </p>
+                {(r.referralCode || r.payBy || (r.decideAt && r.status === "submitted")) && (
+                  <p className="text-[13px] text-white/50">
+                    {[
+                      r.referralCode && `Referral ${r.referralCode}, ${r.referralPercent}% off`,
+                      r.status === "submitted" && r.decideAt && `Answer goes out ${when(r.decideAt)}`,
+                      r.status === "accepted" && r.payBy && `${r.receiptPath ? "BCA receipt to check" : `Pays by ${when(r.payBy)}`}, ${Number(r.payUsdt).toFixed(2)} USDT or Rp ${r.payIdr?.toLocaleString("en-US")}`,
+                      r.status === "paid" && `Paid by ${r.paymentMethod?.toUpperCase()}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
               </button>
               <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}{r.answers.notifiedAt ? " · emailed" : ""}</span>
               <span className="text-[12px] text-white/40">{r.batch === STREAM_BATCH ? "Free weekend" : `Batch ${r.batch}`}, {applied(r.createdAt)}</span>
-              <div className="flex gap-2">
-                <button disabled={busy === r.id} onClick={() => review(r, "accepted")} className={btn}>Accept</button>
+              <div className="flex flex-wrap gap-2">
+                {r.receiptPath && <button onClick={() => receipt(r)} className={btn}>See receipt</button>}
+                {(r.status === "accepted" || r.status === "expired") && r.payBy && (
+                  <button disabled={busy === r.id} onClick={() => act(r, "confirm-payment", `Confirm that ${r.name} paid? This emails them that they are in.`, { method: r.receiptPath ? "bca" : "usdt" })} className={cn(btn, "border-brand text-brand")}>Confirm payment</button>
+                )}
+                {r.status === "accepted" && r.receiptPath && (
+                  <button disabled={busy === r.id} onClick={() => act(r, "reject-receipt", `Reject ${r.name}'s receipt? They get at least one more day to pay. Nothing is sent, so message them.`)} className={btn}>Reject receipt</button>
+                )}
+                {r.status === "paid" ? null : (<>
+                <button disabled={busy === r.id || (r.status === "accepted" && !!r.payBy)} onClick={() => review(r, "accepted")} className={btn}>Accept</button>
                 <button disabled={busy === r.id} onClick={() => review(r, "waitlisted")} className={btn}>Waitlist</button>
                 <button disabled={busy === r.id} onClick={() => review(r, "declined")} className={btn}>Decline</button>
+                </>)}
               </div>
             </div>
             {open === r.id && (

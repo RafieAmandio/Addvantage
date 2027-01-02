@@ -767,10 +767,45 @@ model BatchApplication {
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  // Seats: the answer goes out at `decideAt`; an accepted person pays their own exact amount before `payBy`.
+  decideAt        DateTime? @map("decide_at") @db.Timestamptz(6)
+  acceptedAt      DateTime? @map("accepted_at") @db.Timestamptz(6)
+  payBy           DateTime? @map("pay_by") @db.Timestamptz(6)
+  payToken        String?   @unique @map("pay_token") @db.Uuid
+  payUsdt         Decimal?  @unique @map("pay_usdt") @db.Decimal(10, 2)
+  payIdr          Int?      @map("pay_idr")
+  payReminded     Int       @default(0) @map("pay_reminded")
+  paymentMethod   String?   @map("payment_method")
+  receiptPath     String?   @map("receipt_path")
+  paidAt          DateTime? @map("paid_at") @db.Timestamptz(6)
+  referralCode    String?   @map("referral_code")
+  referralPercent Int       @default(0) @map("referral_percent")
+
   @@unique([batch, email])
   @@index([status])
   @@index([createdAt(sort: Desc)])
   @@map("batch_applications")
+}
+
+/// Every USDT transfer seen in the wallet since registration opened, so each is matched or reported once.
+model BatchTransfer {
+  txId          String   @id @map("tx_id")
+  amount        Decimal  @db.Decimal(18, 6)
+  sentAt        DateTime @map("sent_at") @db.Timestamptz(6)
+  applicationId String?  @map("application_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("batch_transfers")
+}
+
+model BatchReferralCode {
+  code      String   @id
+  owner     String
+  percent   Int
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("batch_referral_codes")
 }
 
 model BatchWaitlist {

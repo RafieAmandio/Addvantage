@@ -29,7 +29,7 @@ export function WaitlistForm() {
         <p className="tv-eyebrow text-tv-ink">You&apos;re on the list</p>
         <p className="mt-3 font-serif text-[22px] italic leading-snug text-tv-ink">{email}</p>
         <p className="mt-3 text-[14px] leading-relaxed text-tv-graphite">
-          Applications open 4 January, 00:00 WIB. You&apos;ll get one email. Every application is read by hand.
+          Applications open 4 January, 00:00 WIB. We&apos;ll email you then.
         </p>
       </div>
     );

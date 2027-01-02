@@ -11,10 +11,11 @@ vi.mock("@/integrations/email/index.js", () => ({
   getEmailProvider: () => mail,
   batchWaitlistJoinedEmail: () => ({ subject: "joined", html: "" }),
   batchWaitlistOpenEmail: () => ({ subject: "open", html: "" }),
+  batchReceivedEmail: () => ({ subject: "received", html: "" }),
   batchUnfinishedEmail: () => ({ subject: "finish", html: "" }),
   streamAcceptedEmail: () => ({ subject: "seat", html: "" }),
 }));
-vi.mock("@/integrations/whatsapp/notify.js", () => ({ notifyBatchApplicationWhatsApp: notify }));
+vi.mock("@/integrations/whatsapp/notify.js", () => ({ notifyBatchApplicationWhatsApp: notify, notifyBatchPaymentWhatsApp: vi.fn() }));
 
 import { dueJobs } from "../batch.jobs.js";
 import { batchService } from "../batch.service.js";
@@ -134,6 +135,7 @@ describe("step by step application", () => {
   it("turns a started row into an application, pings once and keeps the reminder mark", async () => {
     db.batchApplication.findUnique.mockResolvedValue({ status: "started", answers: { remindedAt: "x" } });
     db.batchApplication.upsert.mockResolvedValue({ id });
+    mail.sendHtml.mockResolvedValue({ provider: "test", messageId: "m" });
     await batchService.submit(input);
     expect(db.batchApplication.upsert.mock.calls[0]![0].update).toMatchObject({ status: "submitted", answers: { remindedAt: "x" } });
     expect(notify).toHaveBeenCalledTimes(1);

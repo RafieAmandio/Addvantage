@@ -40,11 +40,13 @@ const primary =
 
 const TITLES = ["What's your email?", "Who are you?", "How do you trade?", "In your words."] as const;
 
-type Form = { email: string; name: string; contact: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
-const EMPTY: Form = { email: "", name: "", contact: "", answers: { markets: [], process: "", goal: "" } };
+type Form = { email: string; name: string; contact: string; referral: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
+const EMPTY: Form = { email: "", name: "", contact: "", referral: "", answers: { markets: [], process: "", goal: "" } };
 
 // What they typed stays on their own device, so a reload or the reminder email brings them back to the same step.
 const KEY = `tv-batch-${BATCH_CURRENT}`;
+// When their answer is due, so the timer is still there if they come back.
+const ANSWER_KEY = `${KEY}-answer`;
 type Draft = { f: Form; id: string; step: number };
 const readDraft = (): Draft | null => {
   try {
@@ -65,25 +67,41 @@ export function BatchApplyForm() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<"sent" | "already" | null>(null);
+  const [answerAt, setAnswerAt] = useState<string | null>(null);
   const top = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const d = readDraft();
-    if (!d) return;
+    if (!d) {
+      try {
+        const at = localStorage.getItem(ANSWER_KEY);
+        // A day later the answer is long in their inbox, so the form is a form again.
+        if (at && Date.now() - Date.parse(at) < 86_400_000) {
+          setAnswerAt(at);
+          setDone("sent");
+        }
+      } catch {
+        // No storage: show the form.
+      }
+      return;
+    }
     setF({ ...EMPTY, ...d.f, answers: { ...EMPTY.answers, ...d.f.answers } });
     setId(d.id);
     setStep(Math.min(Math.max(d.step, 1), 3));
   }, []);
   useEffect(() => {
     try {
-      if (done) localStorage.removeItem(KEY);
+      if (done) {
+        localStorage.removeItem(KEY);
+        if (answerAt) localStorage.setItem(ANSWER_KEY, answerAt);
+      }
       else if (id) localStorage.setItem(KEY, JSON.stringify({ f, id, step } satisfies Draft));
     } catch {
       // Private mode: the form works, it just cannot remember.
     }
-  }, [f, id, step, done]);
+  }, [f, id, step, done, answerAt]);
 
-  const set = (k: "email" | "name" | "contact", v: string) => setF((p) => ({ ...p, [k]: v }));
+  const set = (k: "email" | "name" | "contact" | "referral", v: string) => setF((p) => ({ ...p, [k]: v }));
   const answer = <K extends keyof BatchAnswers>(k: K, v: BatchAnswers[K]) => setF((p) => ({ ...p, answers: { ...p.answers, [k]: v } }));
   const toggleMarket = (m: BatchAnswers["markets"][number]) =>
     answer("markets", f.answers.markets.includes(m) ? f.answers.markets.filter((x) => x !== m) : [...f.answers.markets, m]);
@@ -131,12 +149,15 @@ export function BatchApplyForm() {
       return go(3);
     }
 
-    const parsed = BatchApplicationSchema.safeParse({ ...f, website });
+    const parsed = BatchApplicationSchema.safeParse({ ...f, referral: f.referral.trim() || undefined, website });
     if (!parsed.success) return invalid(parsed.error.issues);
     setBusy(true);
     const res = await submitBatchApplication(parsed.data);
     setBusy(false);
-    if (res.ok) return setDone("sent");
+    if (res.ok) {
+      setAnswerAt(res.decideAt);
+      return setDone("sent");
+    }
     setFailure(res.error === "reviewed" ? (res.message ?? "This application has already been reviewed.") : "Something went wrong. Try again in a minute.");
   }
 
@@ -144,9 +165,11 @@ export function BatchApplyForm() {
     return (
       <div role="status" className="mx-auto max-w-[480px] text-center">
         <h2 className="text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.02] tracking-[-0.035em]">{done === "sent" ? "Your application is in." : "You already applied."}</h2>
-        <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">
-          {done === "sent" ? `If you get a seat, we'll reach you at @${f.contact.trim().replace(/^@/, "")}.` : "The desk has your application."}
-        </p>
+        {done === "sent" && answerAt ? (
+          <AnswerTimer to={answerAt} />
+        ) : (
+          <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">Your answer comes by email.</p>
+        )}
       </div>
     );
   }
@@ -199,6 +222,9 @@ export function BatchApplyForm() {
             <Field id="goal" label="What do you want from this batch?" error={errors.goal}>
               <textarea id="goal" rows={4} maxLength={1000} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
             </Field>
+            <Field id="referral" label="Referral code (optional)" error={errors.referral}>
+              <input id="referral" className={cn(input, "h-12 uppercase")} value={f.referral} onChange={(e) => set("referral", e.target.value)} aria-invalid={!!errors.referral} autoComplete="off" autoCapitalize="characters" />
+            </Field>
           </>
         )}
       </div>
@@ -210,6 +236,25 @@ export function BatchApplyForm() {
       </button>
       {failure && <p className={cn(errCls, "mt-4")} role="alert">{failure}</p>}
     </form>
+  );
+}
+
+/** Counts down to the moment their answer is emailed. */
+function AnswerTimer({ to }: { to: string }) {
+  const [left, setLeft] = useState(() => Math.max(0, Date.parse(to) - Date.now()));
+  useEffect(() => {
+    const t = setInterval(() => setLeft(Math.max(0, Date.parse(to) - Date.now())), 1000);
+    return () => clearInterval(t);
+  }, [to]);
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  if (!left) return <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">Your answer is on its way. Check your email, spam too.</p>;
+  return (
+    <>
+      <p role="timer" aria-label="Time until your answer" className="mt-8 text-[clamp(3.5rem,14vw,5.5rem)] font-semibold leading-none tracking-[-0.05em] tabular-nums">
+        {pad(left / 3600_000)}:{pad((left / 60_000) % 60)}:{pad((left / 1000) % 60)}
+      </p>
+      <p className="mt-5 text-[17px] leading-[1.55] text-tv-graphite">until we email you whether you get a seat.</p>
+    </>
   );
 }
 

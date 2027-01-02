@@ -1,7 +1,8 @@
 import { prisma } from "@/config/database.js";
 import { logger } from "@/config/logger.js";
+import { answerTime, batchSeatsService } from "./batch-seats.service.js";
 import { AppError } from "@/core/errors/index.js";
-import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider, batchUnfinishedEmail, streamAcceptedEmail } from "@/integrations/email/index.js";
+import { batchWaitlistJoinedEmail, batchWaitlistOpenEmail, getEmailProvider, batchReceivedEmail, batchUnfinishedEmail, streamAcceptedEmail } from "@/integrations/email/index.js";
 import { notifyBatchApplicationWhatsApp } from "@/integrations/whatsapp/notify.js";
 import { BATCH_CURRENT, BATCH_STARTS, STREAM_BATCH, batchIsOpen, type BatchApplicationInput, type BatchWaitlistInput, type BatchReviewInput, type BatchStartInput, type BatchStepInput, type StreamLeadInput, type StreamSubmitInput } from "@tradevantage/shared/schema";
 
@@ -74,26 +75,36 @@ export const batchService = {
     if (existing && !started && existing.status !== "submitted") {
       throw new AppError("This application has already been reviewed. We'll be in touch.", 409);
     }
+    const referral = await batchSeatsService.checkReferral(input.referral);
     // The reminder mark is kept, so the desk can see who came back because of it.
     const remindedAt = (existing?.answers as Saved | undefined)?.remindedAt;
-    const data = { name: input.name, contact: input.contact, answers: { ...input.answers, ...(remindedAt && { remindedAt }) }, status: "submitted" };
+    const data = { name: input.name, contact: input.contact, answers: { ...input.answers, ...(remindedAt && { remindedAt }) }, status: "submitted", referralCode: referral.code, referralPercent: referral.percent };
+    const isNew = !existing || started;
+    const decideAt = isNew ? answerTime() : undefined;
     const row = await prisma.batchApplication.upsert({
       where: key,
-      update: data,
-      create: { batch: BATCH_CURRENT, email: input.email, ...data },
+      update: { ...data, decideAt },
+      create: { batch: BATCH_CURRENT, email: input.email, ...data, decideAt },
     });
-    if (!existing || started) {
-      notifyBatchApplicationWhatsApp({ batch: BATCH_CURRENT, name: input.name, contact: input.contact, experience: input.answers.experience }).catch(() => {});
+    if (isNew) {
+      const m = batchReceivedEmail();
+      getEmailProvider()
+        ?.sendHtml({ to: { email: input.email }, subject: m.subject, html: m.html })
+        .catch((err) => logger.error({ err: String(err) }, "batch: received email failed"));
+      notifyBatchApplicationWhatsApp({ batch: BATCH_CURRENT, name: input.name, contact: input.contact, experience: input.answers.experience, referral: referral.code ?? undefined }).catch(() => {});
     }
     logger.info({ id: row.id, batch: BATCH_CURRENT }, "batch: application submitted");
-    return { id: row.id };
+    return { id: row.id, decideAt: row.decideAt };
   },
 
   list: () => prisma.batchApplication.findMany({ orderBy: { createdAt: "desc" } }),
 
   async review(id: string, input: BatchReviewInput) {
-    const row = await prisma.batchApplication.findUnique({ where: { id }, select: { id: true } });
+    const row = await prisma.batchApplication.findUnique({ where: { id }, select: { batch: true, status: true } });
     if (!row) throw new AppError("Application not found", 404);
+    if (row.status === "paid") throw new AppError("This seat is paid. Refund them before changing it.", 409);
+    // For the current batch, accepting means holding a seat and sending the payment link.
+    if (row.batch === BATCH_CURRENT && input.status === "accepted") await batchSeatsService.acceptByDesk(id);
     return prisma.batchApplication.update({
       where: { id },
       data: { status: input.status, reviewNote: input.note ?? null, reviewedAt: new Date() },

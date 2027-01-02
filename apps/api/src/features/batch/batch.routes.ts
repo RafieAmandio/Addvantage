@@ -1,5 +1,9 @@
 import { Router, type Request, type Response } from "express";
-import { BatchApplicationSchema, BatchReviewSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
+import { z } from "zod";
+import { BatchApplicationSchema, BatchReferralSchema, BatchReviewSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
+import { ipRateLimit } from "@/core/middleware/rate-limit.middleware.js";
+import { ValidationError } from "@/core/errors/index.js";
+import type { MulterRequest } from "@/core/types/request.js";
 import { upload } from "@/core/middleware/upload.middleware.js";
 import { handleImageUpload } from "@/core/utils/upload-handler.js";
 import { requireAuth } from "@/core/middleware/auth.middleware.js";
@@ -7,6 +11,7 @@ import { requireAdmin } from "@/core/middleware/admin.middleware.js";
 import { validate } from "@/core/middleware/validate.middleware.js";
 import { asyncHandler } from "@/core/utils/async-handler.js";
 import { sendSuccess } from "@/core/utils/response.js";
+import { batchSeatsService } from "./batch-seats.service.js";
 import { batchService } from "./batch.service.js";
 
 const router = Router();
@@ -44,6 +49,28 @@ router.post(
   }),
 );
 
+// The private payment page. The token in the link is the key; it is only ever emailed.
+const token = z.object({ token: z.string().uuid() });
+router.get(
+  "/pay/:token",
+  validate({ params: token }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.payView(req.params.token as string), "Payment");
+  }),
+);
+router.post(
+  "/pay/:token/receipt",
+  ipRateLimit({ limit: 20, windowSec: 300, action: "batch:receipt" }),
+  validate({ params: token }),
+  upload.single("image"),
+  asyncHandler(async (req: Request, res: Response) => {
+    const file = (req as MulterRequest).file;
+    if (!file) throw new ValidationError(["No file provided"]);
+    await batchSeatsService.addReceipt(req.params.token as string, file);
+    sendSuccess(res, { ok: true }, "Receipt received", 201);
+  }),
+);
+
 // Stream form (tradevantage.gg/free-weekend).
 router.post(
   "/stream/lead",
@@ -72,6 +99,46 @@ router.get(
   ...admin,
   asyncHandler(async (_req: Request, res: Response) => {
     sendSuccess(res, await batchService.list(), "Applications");
+  }),
+);
+const row = z.object({ id: z.string().uuid() });
+router.get(
+  "/admin/:id/receipt",
+  ...admin,
+  validate({ params: row }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.receiptUrl(req.params.id as string), "Receipt");
+  }),
+);
+router.post(
+  "/admin/:id/confirm-payment",
+  ...admin,
+  validate({ params: row, body: z.object({ method: z.enum(["usdt", "bca"]) }) }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.confirmPayment(req.params.id as string, req.body.method), "Payment confirmed");
+  }),
+);
+router.post(
+  "/admin/:id/reject-receipt",
+  ...admin,
+  validate({ params: row }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.rejectReceipt(req.params.id as string), "Receipt rejected");
+  }),
+);
+router.get(
+  "/admin/referrals",
+  ...admin,
+  asyncHandler(async (_req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.referrals(), "Referral codes");
+  }),
+);
+router.post(
+  "/admin/referrals",
+  ...admin,
+  validate({ body: BatchReferralSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.saveReferral(req.body), "Referral code saved");
   }),
 );
 router.post(

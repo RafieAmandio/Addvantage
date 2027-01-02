@@ -2,8 +2,8 @@ import { z } from "zod";
 import { applicantEmail } from "./early-access";
 
 /**
- * Batch applications (tradevantage.gg/batch). Merit-based: people apply, the desk reviews, and only
- * accepted applicants are invited to pay. No payment or price is taken here.
+ * Batch applications (tradevantage.gg/batch). People apply, and whoever finishes is offered
+ * a seat while any of BATCH_SEATS are free; after that they wait in line. A seat is kept by paying in time.
  */
 
 // The batch new applications go into. Bump it when the next batch opens.
@@ -13,7 +13,29 @@ export const BATCH_STARTS = "Monday, 4 January 2027";
 export const BATCH_OPENS_AT = "2027-01-04T00:00:00+07:00";
 export const batchIsOpen = (now = Date.now()) => now >= Date.parse(BATCH_OPENS_AT);
 
-export const BATCH_STATUSES = ["submitted", "accepted", "waitlisted", "declined"] as const;
+export const BATCH_SEATS = 50;
+/** Why there is a limit at all. True, and said everywhere the limit is. */
+export const BATCH_WHY = `Anthony mentors every member one on one, so there are only ${BATCH_SEATS} seats.`;
+/** What a seat includes for a year. Same list on the site and in the emails. */
+export const BATCH_INCLUDES = [
+  "One-on-one mentoring with Anthony",
+  "Daily and weekly trading plans",
+  "Weekly live classes, all recorded",
+  "The full education library",
+  "News with its impact, and the economic calendar",
+  "The private channels",
+] as const;
+/** Full price. A referral code takes a percentage off; each person's USDT price is then a few cents lower, to tell payments apart. */
+export const BATCH_PRICE = { usdt: 850, idr: 18_000_000 } as const;
+/** How long an accepted person has to pay before the seat goes to the next in line. */
+export const BATCH_PAY_DAYS = 3;
+/** The answer goes out at a random moment in this window after applying. */
+export const BATCH_ANSWER_MINUTES = { min: 45, max: 120 } as const;
+/** The desk's USDT wallet, TRC20 on Tron. */
+export const USDT_WALLET = "TL2sphSJFtRkS1CHbRhBRLBL7utxHkKo7T";
+
+// "paid" keeps the seat for good; "expired" did not pay in time.
+export const BATCH_STATUSES = ["submitted", "accepted", "paid", "expired", "waitlisted", "declined"] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 export const BATCH_DECISIONS = ["accepted", "waitlisted", "declined"] as const;
 
@@ -53,6 +75,7 @@ export const BatchApplicationSchema = z.object({
   name,
   contact,
   answers: BatchAnswersSchema,
+  referral: z.string().trim().toUpperCase().max(40).optional(),
   // Honeypot: real users never fill this; bots do.
   website: z.string().max(0).optional(),
 });
@@ -70,6 +93,25 @@ export const BatchStepSchema = z.object({
   trading: BatchTradingSchema.optional(),
 });
 export type BatchStepInput = z.infer<typeof BatchStepSchema>;
+
+export const BatchReferralSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,40}$/, "3 to 40 letters or numbers"),
+  owner: z.string().trim().min(1, "Whose code is it?").max(120),
+  percent: z.coerce.number().int().min(1).max(90),
+  active: z.boolean().default(true),
+});
+export type BatchReferralInput = z.infer<typeof BatchReferralSchema>;
+
+/** What someone sees on their own payment page. */
+export interface BatchPayView {
+  name: string;
+  status: BatchStatus;
+  payBy: string;
+  usdt: number;
+  idr: number;
+  percent: number;
+  hasReceipt: boolean;
+}
 
 export const BatchReviewSchema = z.object({
   status: z.enum(BATCH_DECISIONS),

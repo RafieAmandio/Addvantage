@@ -7,8 +7,11 @@ import { landingData } from "@/features/marketing/lib/landing";
 import { BatchApplyForm } from "@/features/batch/components/BatchApplyForm";
 import {
   BATCH_CURRENT,
+  BATCH_INCLUDES,
   BATCH_OPENS_AT,
+  BATCH_SEATS,
   BATCH_STARTS,
+  BATCH_WHY,
   batchIsOpen,
 } from "@tradevantage/shared/schema";
 import { WaitlistForm } from "@/features/batch/components/WaitlistForm";
@@ -16,7 +19,7 @@ import { Countdown } from "@/features/batch/components/Countdown";
 
 export const metadata: Metadata = {
   title: { absolute: `Batch ${BATCH_CURRENT} | TradeVantage` },
-  description: `Apply for the TradeVantage ${BATCH_CURRENT} batch. Admission on merit. Starts ${BATCH_STARTS}.`,
+  description: `Apply for the TradeVantage ${BATCH_CURRENT} batch. ${BATCH_SEATS} seats. Opens ${BATCH_STARTS}.`,
 };
 
 export const viewport: Viewport = { themeColor: "#F4F3EF" };
@@ -51,7 +54,7 @@ export default function BatchPage() {
           {open ? (
             <>
               <p className="tv-eyebrow mt-7 text-tv-mute">
-                Applications are open
+                {BATCH_SEATS} seats. Applications are open.
               </p>
               <a href="#apply" className="tv-btn tv-btn-ink mt-9">
                 Apply now{" "}
@@ -89,6 +92,20 @@ export default function BatchPage() {
           <BatchApplyForm />
         </section>
       )}
+
+      <section className="border-t border-tv-stone px-4 py-20 md:px-8 md:py-28">
+        <div className="mx-auto grid max-w-[1000px] gap-10 md:grid-cols-2 md:gap-16">
+          <div>
+            <h2 className="text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1] tracking-[-0.035em]">What a seat includes</h2>
+            <p className="mt-5 max-w-[38ch] text-[17px] leading-[1.55] text-tv-graphite">{BATCH_WHY}</p>
+          </div>
+          <ul className="divide-y divide-tv-stone border-y border-tv-stone">
+            {BATCH_INCLUDES.map((x) => (
+              <li key={x} className="py-4 text-[18px] font-medium tracking-[-0.01em]">{x}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
     </main>
   );
 }

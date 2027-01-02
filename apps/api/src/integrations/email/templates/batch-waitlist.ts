@@ -1,4 +1,4 @@
-import { BATCH_CURRENT, BATCH_STARTS } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_INCLUDES, BATCH_PAY_DAYS, BATCH_SEATS, BATCH_STARTS, BATCH_WHY } from "@tradevantage/shared/schema";
 
 // Matches tradevantage.gg/batch: paper, ink, one yellow mark, the ridge to close.
 // Table-based and inline-styled; the two images are hosted by the web app (public/email).
@@ -20,7 +20,7 @@ function frame(opts: { preheader: string; title: string; body: string; cta?: str
 <body style="margin:0;padding:0;background:${PAPER};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${opts.preheader}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};"><tr><td align="center" style="padding:56px 24px;">
-<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="width:480px;max-width:100%;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:480px;">
 <tr><td><a href="${SITE}"><img src="${SITE}/email/batch-logo.png" width="98" height="27" alt="+vantage" style="display:block;border:0;" /></a></td></tr>
 <tr><td style="padding:56px 0 0;font-family:${SANS};font-weight:700;font-size:28px;line-height:1.15;letter-spacing:-0.8px;color:${INK};">${opts.title}</td></tr>
 <tr><td style="padding:16px 0 0;font-family:${SANS};font-size:16px;line-height:1.65;color:${GRAPHITE};">${opts.body}</td></tr>
@@ -31,6 +31,10 @@ ${after}
 </table></td></tr></table></body></html>`;
 }
 
+const includes = `<div style="margin:26px 0 0;padding:20px 0 0;border-top:1px solid #DCDAD3;"><strong style="color:${INK};">A seat is one year of:</strong>${BATCH_INCLUDES.map(
+  (x) => `<div style="padding:9px 0 0;">${x}</div>`,
+).join("")}</div>`;
+
 /** Sent once, right after someone joins the waitlist. */
 export function batchWaitlistJoinedEmail() {
   return {
@@ -38,7 +42,7 @@ export function batchWaitlistJoinedEmail() {
     html: frame({
       preheader: `Applications open ${BATCH_STARTS}, 00:00 WIB.`,
       title: "You&rsquo;re on the list.",
-      body: `Applications for Batch ${BATCH_CURRENT} open ${BATCH_STARTS}, 00:00&nbsp;WIB. We&rsquo;ll email you then.`,
+      body: `Applications for Batch ${BATCH_CURRENT} open ${BATCH_STARTS}, 00:00&nbsp;WIB. We&rsquo;ll email you then. ${BATCH_WHY}${includes}`,
     }),
   };
 }
@@ -48,9 +52,9 @@ export function batchWaitlistOpenEmail() {
   return {
     subject: `Batch ${BATCH_CURRENT} applications are open`,
     html: frame({
-      preheader: "Earn your seat.",
+      preheader: `${BATCH_SEATS} seats.`,
       title: "Applications are open.",
-      body: "Earn your seat. The application takes about ten minutes, and every one is read by hand.",
+      body: `${BATCH_WHY} The application takes a few minutes, and you get your answer by email within six hours.${includes}`,
       cta: "Apply now",
     }),
   };
@@ -66,6 +70,84 @@ export function batchUnfinishedEmail() {
       body: `You started an application for Batch ${BATCH_CURRENT} but didn&rsquo;t send it. Changed your mind? Ignore this, we won&rsquo;t remind you again.`,
       cta: "Finish it",
       ctaHref: `${URL}#apply`,
+    }),
+  };
+}
+
+const payUrl = (token: string) => `${URL}/pay/${token}`;
+const wib = (d: Date) =>
+  `${d.toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hour12: false })} WIB`;
+
+/** Right after someone applies. */
+export function batchReceivedEmail() {
+  return {
+    subject: "We have your application",
+    html: frame({
+      preheader: "Your answer comes within six hours.",
+      title: "We have your application.",
+      body: `Within six hours we&rsquo;ll email you whether you get a seat. ${BATCH_WHY}${includes}`,
+    }),
+  };
+}
+
+/** They got a seat: where to pay and by when. */
+export function batchSeatEmail(o: { token: string; payBy: Date }) {
+  return {
+    subject: `You have a seat in Batch ${BATCH_CURRENT}`,
+    html: frame({
+      preheader: `Held for you until ${wib(o.payBy)}.`,
+      title: "You have a seat.",
+      body: `One of the ${BATCH_SEATS} seats is held for you until <strong>${wib(o.payBy)}</strong>. Pay before then to keep it. After that it goes to the next person in line.${includes}`,
+      cta: "Pay for my seat",
+      ctaHref: payUrl(o.token),
+    }),
+  };
+}
+
+/** Every seat is taken: they are in line. */
+export function batchFullEmail() {
+  return {
+    subject: `Batch ${BATCH_CURRENT} is full for now`,
+    html: frame({
+      preheader: "You're in line.",
+      title: "All seats are taken. You&rsquo;re in line.",
+      body: `All ${BATCH_SEATS} seats are held right now. People have ${BATCH_PAY_DAYS} days to pay, so some may open up. If one does and it&rsquo;s your turn, we&rsquo;ll email you.`,
+    }),
+  };
+}
+
+export function batchPayReminderEmail(o: { token: string; payBy: Date; last: boolean }) {
+  return {
+    subject: o.last ? "Last day to keep your seat" : "Your seat is still waiting",
+    html: frame({
+      preheader: `Held until ${wib(o.payBy)}.`,
+      title: o.last ? "Last day to keep your seat." : "Your seat is still waiting.",
+      body: `It&rsquo;s held for you until <strong>${wib(o.payBy)}</strong>. After that it goes to the next person in line. ${BATCH_WHY}`,
+      cta: "Pay for my seat",
+      ctaHref: payUrl(o.token),
+    }),
+  };
+}
+
+/** Three days passed without a payment. */
+export function batchReleasedEmail() {
+  return {
+    subject: "Your seat was released",
+    html: frame({
+      preheader: "We didn't get your payment in time.",
+      title: "Your seat was released.",
+      body: `We didn&rsquo;t get your payment in time, so the seat goes to the next person in line. Already paid? Message <a href="https://t.me/amandiooo" style="color:${INK};font-weight:600;">@amandiooo</a> on Telegram and we&rsquo;ll sort it out.`,
+    }),
+  };
+}
+
+export function batchPaidEmail() {
+  return {
+    subject: `You're in Batch ${BATCH_CURRENT}`,
+    html: frame({
+      preheader: "We got your payment.",
+      title: "You&rsquo;re in.",
+      body: `We got your payment, and your seat in Batch ${BATCH_CURRENT} is yours. We&rsquo;ll message you on Telegram with what happens next.`,
     }),
   };
 }

@@ -145,7 +145,7 @@ export async function notifyApplicationWhatsApp(
 }
 
 // Pings the group when someone applies to a batch. Text only, no answers: those live in the admin.
-export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: string; contact: string; experience: string }): Promise<void> {
+export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: string; contact: string; experience: string; referral?: string }): Promise<void> {
   const cfg = bridgeConfig();
   if (!cfg) return;
   const message = [
@@ -154,6 +154,7 @@ export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: s
     `Name: ${n.name}`,
     `Contact: ${n.contact}`,
     `Experience: ${BATCH_EXPERIENCE_LABELS[n.experience as keyof typeof BATCH_EXPERIENCE_LABELS] ?? n.experience}`,
+    n.referral ? `Referral: ${n.referral}` : "",
     "",
     cfg.mentionText.trim(),
     `👉 ${env.SITE_URL}/admin/batch`,
@@ -161,4 +162,12 @@ export async function notifyBatchApplicationWhatsApp(n: { batch: string; name: s
     .filter(Boolean)
     .join("\n");
   await sendGroupText(cfg, message, "batch whatsapp");
+}
+
+/** A batch payment message: money arrived, or a receipt needs a person to check it. Tags the operators only when they must act. */
+export async function notifyBatchPaymentWhatsApp(title: string, lines: string[], act = false): Promise<void> {
+  const cfg = bridgeConfig();
+  if (!cfg) return;
+  const message = [`*${title}*`, "", ...lines, "", act ? cfg.mentionText.trim() : "", `👉 ${env.SITE_URL}/admin/batch`].filter((l, i) => l || i === 1).join("\n");
+  await sendGroupText(act ? cfg : { ...cfg, mentions: [] }, message, "batch payment whatsapp");
 }
