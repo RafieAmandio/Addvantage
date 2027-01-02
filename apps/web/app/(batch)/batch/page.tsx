@@ -86,16 +86,6 @@ export default function BatchPage() {
           id="apply"
           className="scroll-mt-0 px-4 pb-24 pt-20 md:px-8 md:pt-28"
         >
-          <div className="mx-auto mb-14 max-w-[640px] text-center">
-            <p className="tv-eyebrow text-tv-mute">The application</p>
-            <h2 className="mt-4 text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1] tracking-[-0.035em]">
-              Tell us how you trade.
-            </h2>
-            <p className="mx-auto mt-4 max-w-[40ch] text-[17px] leading-[1.55] text-tv-graphite">
-              Three parts, about ten minutes. Every application is read by the
-              desk.
-            </p>
-          </div>
           <BatchApplyForm />
         </section>
       )}

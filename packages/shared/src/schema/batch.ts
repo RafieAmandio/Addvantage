@@ -58,6 +58,19 @@ export const BatchApplicationSchema = z.object({
 });
 export type BatchApplicationInput = z.infer<typeof BatchApplicationSchema>;
 
+// The form saves as it goes: the email first, then each finished step. An unfinished row has status "started".
+export const BatchStartSchema = z.object({ email: applicantEmail, website: z.string().max(0).optional() });
+export type BatchStartInput = z.infer<typeof BatchStartSchema>;
+export const BatchYouSchema = z.object({ name, contact });
+export const BatchTradingSchema = BatchAnswersSchema.pick({ experience: true, markets: true, broker: true });
+export const BatchStepSchema = z.object({
+  id: z.string().uuid(),
+  email: applicantEmail,
+  you: BatchYouSchema.optional(),
+  trading: BatchTradingSchema.optional(),
+});
+export type BatchStepInput = z.infer<typeof BatchStepSchema>;
+
 export const BatchReviewSchema = z.object({
   status: z.enum(BATCH_DECISIONS),
   note: z.string().trim().max(500).optional(),

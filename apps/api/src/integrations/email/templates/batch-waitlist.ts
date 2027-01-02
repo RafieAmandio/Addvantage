@@ -56,6 +56,20 @@ export function batchWaitlistOpenEmail() {
   };
 }
 
+/** Sent once to someone who started an application and stopped. */
+export function batchUnfinishedEmail() {
+  return {
+    subject: `Your Batch ${BATCH_CURRENT} application isn't finished`,
+    html: frame({
+      preheader: "Pick up where you left off.",
+      title: "Pick up where you left off.",
+      body: `You started an application for Batch ${BATCH_CURRENT} but didn&rsquo;t send it. Changed your mind? Ignore this, we won&rsquo;t remind you again.`,
+      cta: "Finish it",
+      ctaHref: `${URL}#apply`,
+    }),
+  };
+}
+
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // The free weekend session: today, 17:00 to 19:00 WIB (10:00 to 12:00 UTC).

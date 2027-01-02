@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import { API_BASE, getAccessToken } from "@/lib/api/client";
-import { BATCH_EXPERIENCE_LABELS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_EXPERIENCE_LABELS, BATCH_STARTS, STREAM_BATCH, STREAM_RESULT_TIME, batchIsOpen, type BatchAnswers } from "@tradevantage/shared/schema";
 
 interface Row {
   id: string;
@@ -12,7 +12,7 @@ interface Row {
   name: string;
   contact: string;
   // Empty for stream rows that only finished step 1 (status "started"). Stream rows also carry follow screenshots.
-  answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string }; notifiedAt?: string };
+  answers: Partial<BatchAnswers> & { follow?: { instagram?: string; tiktok?: string }; notifiedAt?: string; remindedAt?: string };
   status: string;
   reviewNote: string | null;
   createdAt: string;
@@ -84,6 +84,45 @@ function Waitlist() {
   );
 }
 
+/** Where an unfinished application stopped: the step they did not finish. */
+const stoppedAt = (r: Row) => (r.answers.experience ? "In your words" : r.name ? "Trading" : "Name and Telegram");
+
+/** How far people get in the application, step by step. */
+function Funnel({ rows }: { rows: Row[] }) {
+  const all = rows.filter((r) => r.batch === BATCH_CURRENT);
+  const sent = all.filter((r) => r.status !== "started");
+  const reminded = all.filter((r) => r.answers.remindedAt);
+  const steps = [
+    ["Email", all.length],
+    ["Name and Telegram", all.filter((r) => r.name).length],
+    ["Trading", all.filter((r) => r.answers.experience).length],
+    ["Submitted", sent.length],
+  ] as const;
+  return (
+    <section className="rounded-xl border border-white/[0.08] px-4 py-4">
+      <p className="text-[15px] font-medium text-white">Batch {BATCH_CURRENT} application</p>
+      <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {steps.map(([label, n], i) => {
+          const lost = i ? steps[i - 1]![1] - n : 0;
+          return (
+            <div key={label}>
+              <dt className="text-[13px] text-white/50">{label}</dt>
+              <dd className="mt-1 text-[24px] font-semibold tabular-nums text-white">{n}</dd>
+              <div aria-hidden className="mt-2 h-1 rounded-full bg-white/[0.08]">
+                <div className="h-1 rounded-full bg-brand" style={{ width: `${all.length ? (n / all.length) * 100 : 0}%` }} />
+              </div>
+              {lost > 0 && <dd className="mt-2 text-[13px] text-down">{lost} stopped</dd>}
+            </div>
+          );
+        })}
+      </dl>
+      <p className="mt-4 text-[13px] text-white/50">
+        {reminded.length} reminded, {reminded.filter((r) => r.status !== "started").length} came back and finished.
+      </p>
+    </section>
+  );
+}
+
 /** Stream results: one button that emails every accepted stream applicant not emailed yet. */
 function StreamResults({ rows, reload }: { rows: Row[]; reload: () => Promise<void> }) {
   const [msg, setMsg] = useState<string | null>(null);
@@ -139,7 +178,7 @@ export default function AdminBatchPage() {
   }, [load]);
 
   async function review(r: Row, status: "accepted" | "waitlisted" | "declined") {
-    const note = prompt(`Mark ${r.name} as ${status}? Optional note for the desk (not sent to the applicant):`);
+    const note = prompt(`Mark ${r.name || r.email} as ${status}? Optional note for the desk (not sent to the applicant):`);
     if (note === null) return;
     setBusy(r.id);
     try {
@@ -158,12 +197,13 @@ export default function AdminBatchPage() {
   return (
     <div className="space-y-4">
       {error && <p role="alert" className="text-[13px] text-down">{error}</p>}
+      <Funnel rows={rows} />
       <StreamResults rows={rows} reload={load} />
       <Waitlist />
       <div className="flex flex-wrap gap-2">
         {["submitted", "started", "accepted", "waitlisted", "declined", "all"].map((s) => (
-          <button key={s} onClick={() => setFilter(s)} className={cn(btn, filter === s && "bg-white text-black hover:bg-white")}>
-            {s === "submitted" ? "To review" : s === "started" ? "Step 1 only" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
+          <button key={s} onClick={() => setFilter(s)} className={cn(btn, filter === s && "bg-white !text-[#111214] hover:bg-white")}>
+            {s === "submitted" ? "To review" : s === "started" ? "Unfinished" : s[0]!.toUpperCase() + s.slice(1)} {s === "all" ? rows.length : count(s)}
           </button>
         ))}
       </div>
@@ -174,9 +214,9 @@ export default function AdminBatchPage() {
           <li key={r.id} className="px-4 py-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <button onClick={() => setOpen(open === r.id ? null : r.id)} className="min-w-0 flex-1 text-left">
-                <p className="text-[15px] font-medium text-white">{r.name}</p>
+                <p className="text-[15px] font-medium text-white">{r.name || r.email}</p>
                 <p className="truncate text-[13px] text-white/50">
-                  {r.email} · {r.contact} · {r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")}${r.answers.broker ? ` · ${r.answers.broker}` : ""}` : "Only step 1"}
+                  {r.name && `${r.email} · ${r.contact} · `}{r.status === "started" ? `Stopped at: ${r.batch === STREAM_BATCH ? "step 2" : stoppedAt(r)}${r.answers.remindedAt ? " · reminded" : ""}` : r.answers.experience ? `${BATCH_EXPERIENCE_LABELS[r.answers.experience]} · ${r.answers.markets?.join(", ")}${r.answers.broker ? ` · ${r.answers.broker}` : ""}` : "Only step 1"}
                 </p>
               </button>
               <span className={cn("font-mono text-[12px] uppercase tracking-[0.08em]", STATUS_STYLES[r.status])}>{r.status}{r.answers.notifiedAt ? " · emailed" : ""}</span>

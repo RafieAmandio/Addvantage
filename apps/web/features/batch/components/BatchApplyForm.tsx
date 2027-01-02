@@ -1,14 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
+  BATCH_CURRENT,
   BATCH_EXPERIENCE,
   BATCH_EXPERIENCE_LABELS,
   BatchApplicationSchema,
+  BatchStartSchema,
+  BatchTradingSchema,
+  BatchYouSchema,
   type BatchAnswers,
 } from "@tradevantage/shared/schema";
-import { submitBatchApplication } from "@/features/batch/actions";
+import { saveBatchStep, startBatchApplication, submitBatchApplication } from "@/features/batch/actions";
 
 export const MARKETS = [
   { value: "forex", label: "Forex" },
@@ -31,106 +35,181 @@ const labelCls = "block text-[15px] font-medium text-tv-ink";
 const hintCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-mute";
 export const errCls = "mt-1.5 text-[13px] leading-[1.45] text-tv-downpaper";
 
-type Form = { email: string; name: string; contact: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
+const primary =
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-tv-ink px-[22px] text-[16px] font-semibold text-tv-paper transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tv-ink focus-visible:ring-offset-2 disabled:opacity-50 sm:w-auto";
 
+const TITLES = ["What's your email?", "Who are you?", "How do you trade?", "In your words."] as const;
+
+type Form = { email: string; name: string; contact: string; answers: Partial<BatchAnswers> & { markets: BatchAnswers["markets"] } };
+const EMPTY: Form = { email: "", name: "", contact: "", answers: { markets: [], process: "", goal: "" } };
+
+// What they typed stays on their own device, so a reload or the reminder email brings them back to the same step.
+const KEY = `tv-batch-${BATCH_CURRENT}`;
+type Draft = { f: Form; id: string; step: number };
+const readDraft = (): Draft | null => {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) ?? "null") as Draft | null;
+    return d?.id && d.f?.answers ? d : null;
+  } catch {
+    return null;
+  }
+};
+
+/** One short step at a time. The email is saved first and every finished step after it, so the desk sees where people stop. */
 export function BatchApplyForm() {
-  const [f, setF] = useState<Form>({ email: "", name: "", contact: "", answers: { markets: [], process: "", goal: "" } });
+  const [f, setF] = useState<Form>(EMPTY);
+  const [id, setId] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
   const [website, setWebsite] = useState(""); // honeypot
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [state, setState] = useState<"idle" | "sending" | "done">("idle");
+  const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [done, setDone] = useState<"sent" | "already" | null>(null);
+  const top = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const d = readDraft();
+    if (!d) return;
+    setF({ ...EMPTY, ...d.f, answers: { ...EMPTY.answers, ...d.f.answers } });
+    setId(d.id);
+    setStep(Math.min(Math.max(d.step, 1), 3));
+  }, []);
+  useEffect(() => {
+    try {
+      if (done) localStorage.removeItem(KEY);
+      else if (id) localStorage.setItem(KEY, JSON.stringify({ f, id, step } satisfies Draft));
+    } catch {
+      // Private mode: the form works, it just cannot remember.
+    }
+  }, [f, id, step, done]);
 
   const set = (k: "email" | "name" | "contact", v: string) => setF((p) => ({ ...p, [k]: v }));
   const answer = <K extends keyof BatchAnswers>(k: K, v: BatchAnswers[K]) => setF((p) => ({ ...p, answers: { ...p.answers, [k]: v } }));
   const toggleMarket = (m: BatchAnswers["markets"][number]) =>
     answer("markets", f.answers.markets.includes(m) ? f.answers.markets.filter((x) => x !== m) : [...f.answers.markets, m]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setFailure(null);
-    const payload = { ...f, website };
-    const parsed = BatchApplicationSchema.safeParse(payload);
-    if (!parsed.success) {
-      const next: Record<string, string> = {};
-      for (const i of parsed.error.issues) next[i.path.at(-1) as string] ??= i.message;
-      setErrors(next);
-      requestAnimationFrame(() => document.querySelector("[aria-invalid=true]")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-      return;
-    }
+  const go = (n: number) => {
     setErrors({});
-    setState("sending");
+    setFailure(null);
+    setStep(n);
+    top.current?.scrollIntoView({ block: "start" });
+  };
+  const invalid = (issues: { path: (string | number)[]; message: string }[]) => {
+    const next: Record<string, string> = {};
+    for (const i of issues) next[String(i.path.at(-1))] ??= i.message;
+    setErrors(next);
+    requestAnimationFrame(() => document.querySelector("[aria-invalid=true]")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+
+  async function next(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setFailure(null);
+
+    if (step === 0) {
+      const parsed = BatchStartSchema.safeParse({ email: f.email, website });
+      if (!parsed.success) return invalid(parsed.error.issues);
+      setBusy(true);
+      const res = await startBatchApplication(parsed.data);
+      setBusy(false);
+      if (!res.ok) return setFailure("Something went wrong. Try again in a minute.");
+      if (res.done) return setDone("already");
+      set("email", parsed.data.email);
+      setId(res.id);
+      return go(1);
+    }
+    if (step === 1) {
+      const you = BatchYouSchema.safeParse(f);
+      if (!you.success) return invalid(you.error.issues);
+      void saveBatchStep({ id, email: f.email, you: you.data });
+      return go(2);
+    }
+    if (step === 2) {
+      const trading = BatchTradingSchema.safeParse(f.answers);
+      if (!trading.success) return invalid(trading.error.issues);
+      void saveBatchStep({ id, email: f.email, trading: trading.data });
+      return go(3);
+    }
+
+    const parsed = BatchApplicationSchema.safeParse({ ...f, website });
+    if (!parsed.success) return invalid(parsed.error.issues);
+    setBusy(true);
     const res = await submitBatchApplication(parsed.data);
-    if (res.ok) return setState("done");
-    setState("idle");
+    setBusy(false);
+    if (res.ok) return setDone("sent");
     setFailure(res.error === "reviewed" ? (res.message ?? "This application has already been reviewed.") : "Something went wrong. Try again in a minute.");
   }
 
-  if (state === "done") {
+  if (done) {
     return (
-      <div className="mx-auto max-w-[640px] border-t border-tv-ink pt-10 text-center">
-        <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-tv-mute">Received</p>
-        <h2 className="mt-4 text-[clamp(1.75rem,3vw,2.25rem)] font-semibold leading-[1.1] tracking-[-0.03em]">Your application is in.</h2>
-        <p className="mx-auto mt-4 max-w-[440px] text-[16px] leading-[1.55] text-tv-graphite">
-          The desk reads every application. If you get a seat, we&apos;ll reach you at {f.contact}.
+      <div role="status" className="mx-auto max-w-[480px] text-center">
+        <h2 className="text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.02] tracking-[-0.035em]">{done === "sent" ? "Your application is in." : "You already applied."}</h2>
+        <p className="mt-4 text-[17px] leading-[1.55] text-tv-graphite">
+          {done === "sent" ? `If you get a seat, we'll reach you at @${f.contact.trim().replace(/^@/, "")}.` : "The desk has your application."}
         </p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} noValidate className="mx-auto max-w-[640px]">
-      <Section n="01" title="You">
-        <Field id="name" label="Name" error={errors.name}>
-          <input id="name" className={cn(input, "h-12")} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!errors.name} autoComplete="name" />
-        </Field>
-        <Field id="email" label="Email" error={errors.email}>
-          <input id="email" type="email" className={cn(input, "h-12")} value={f.email} onChange={(e) => set("email", e.target.value)} aria-invalid={!!errors.email} autoComplete="email" placeholder="you@domain.com" />
-        </Field>
-        <Field id="contact" label="Telegram" hint="Your handle, like @yourname. Where we reach you if you get a seat." error={errors.contact}>
-          <input id="contact" className={cn(input, "h-12")} value={f.contact} onChange={(e) => set("contact", e.target.value)} aria-invalid={!!errors.contact} autoComplete="off" placeholder="@yourname" />
-        </Field>
-      </Section>
+    <form ref={top} onSubmit={next} noValidate className="mx-auto max-w-[480px] scroll-mt-10">
+      <div className="flex h-9 items-center gap-4">
+        {step > 0 && (
+          <button type="button" onClick={() => go(step - 1)} aria-label="Back" className="-ml-2 grid h-9 w-9 place-items-center rounded-full text-[18px] text-tv-graphite hover:bg-tv-shadow hover:text-tv-ink">
+            &larr;
+          </button>
+        )}
+        <div className="flex flex-1 gap-1.5" aria-hidden>
+          {TITLES.map((t, i) => (
+            <span key={t} className={cn("h-[3px] flex-1 rounded-full", i <= step ? "bg-tv-ink" : "bg-tv-stone")} />
+          ))}
+        </div>
+        <span className="text-[13px] tabular-nums text-tv-mute">{step + 1} / {TITLES.length}</span>
+      </div>
+      <h2 className="mb-8 mt-8 text-[clamp(2rem,4vw,2.75rem)] font-semibold leading-[1.02] tracking-[-0.035em]">{TITLES[step]}</h2>
 
-      <Section n="02" title="Your trading">
-        <Choices label="How long have you traded?" error={errors.experience} options={EXPERIENCE} isOn={(v) => f.answers.experience === v} onPick={(v) => answer("experience", v as BatchAnswers["experience"])} />
-        <Choices label="Which markets?" hint="Pick all that apply." error={errors.markets} options={MARKETS} isOn={(v) => f.answers.markets.includes(v as never)} onPick={(v) => toggleMarket(v as BatchAnswers["markets"][number])} multi />
-        <Choices label="Where is your live account?" error={errors.broker} options={BROKERS} isOn={(v) => f.answers.broker === v} onPick={(v) => answer("broker", v as BatchAnswers["broker"])} />
-      </Section>
-
-      <Section n="03" title="In your words">
-        <Field id="process" label="How do you trade today?" hint="Your setup, timeframe and risk per trade. Plain words are fine." error={errors.process}>
-          <textarea id="process" rows={5} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.process} onChange={(e) => answer("process", e.target.value)} aria-invalid={!!errors.process} />
-        </Field>
-        <Field id="goal" label="What do you want from this batch?" error={errors.goal}>
-          <textarea id="goal" rows={4} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
-        </Field>
-      </Section>
+      <div className="space-y-7">
+        {step === 0 && (
+          <Field id="email" label="Email" error={errors.email}>
+            <input id="email" type="email" className={cn(input, "h-12")} value={f.email} onChange={(e) => set("email", e.target.value)} aria-invalid={!!errors.email} autoComplete="email" placeholder="you@domain.com" />
+          </Field>
+        )}
+        {step === 1 && (
+          <>
+            <Field id="name" label="Name" error={errors.name}>
+              <input id="name" className={cn(input, "h-12")} value={f.name} onChange={(e) => set("name", e.target.value)} aria-invalid={!!errors.name} autoComplete="name" />
+            </Field>
+            <Field id="contact" label="Telegram" hint="Where we reach you if you get a seat." error={errors.contact}>
+              <input id="contact" className={cn(input, "h-12")} value={f.contact} onChange={(e) => set("contact", e.target.value)} aria-invalid={!!errors.contact} autoComplete="off" autoCapitalize="none" placeholder="@yourname" />
+            </Field>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <Choices label="How long have you traded?" error={errors.experience} options={EXPERIENCE} isOn={(v) => f.answers.experience === v} onPick={(v) => answer("experience", v as BatchAnswers["experience"])} />
+            <Choices label="Which markets?" hint="Pick all that apply." error={errors.markets} options={MARKETS} isOn={(v) => f.answers.markets.includes(v as never)} onPick={(v) => toggleMarket(v as BatchAnswers["markets"][number])} multi />
+            <Choices label="Where is your live account?" error={errors.broker} options={BROKERS} isOn={(v) => f.answers.broker === v} onPick={(v) => answer("broker", v as BatchAnswers["broker"])} />
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <Field id="process" label="How do you trade today?" hint="Your setup, timeframe and risk per trade." error={errors.process}>
+              <textarea id="process" rows={5} maxLength={1500} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.process} onChange={(e) => answer("process", e.target.value)} aria-invalid={!!errors.process} />
+            </Field>
+            <Field id="goal" label="What do you want from this batch?" error={errors.goal}>
+              <textarea id="goal" rows={4} maxLength={1000} className={cn(input, "py-3 leading-[1.5]")} value={f.answers.goal} onChange={(e) => answer("goal", e.target.value)} aria-invalid={!!errors.goal} />
+            </Field>
+          </>
+        )}
+      </div>
 
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" value={website} onChange={(e) => setWebsite(e.target.value)} />
 
-      <div className="mt-10 border-t border-tv-stone pt-8">
-        <button
-          type="submit"
-          disabled={state === "sending"}
-          className="inline-flex h-12 items-center gap-2 rounded-[10px] bg-tv-ink px-[22px] text-[16px] font-semibold text-tv-paper transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tv-ink focus-visible:ring-offset-2 disabled:opacity-50"
-        >
-          {state === "sending" ? "Sending" : "Submit application"} <span aria-hidden>&rarr;</span>
-        </button>
-        {failure && <p className={cn(errCls, "mt-3")} role="alert">{failure}</p>}
-      </div>
+      <button type="submit" disabled={busy} className={cn(primary, "mt-9")}>
+        {step === 3 ? (busy ? "Sending" : "Submit application") : busy ? "Saving" : "Continue"} <span aria-hidden>&rarr;</span>
+      </button>
+      {failure && <p className={cn(errCls, "mt-4")} role="alert">{failure}</p>}
     </form>
-  );
-}
-
-function Section({ n, title, children }: { n: string; title: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-tv-ink pb-10 pt-6">
-      <div className="mb-7 flex items-baseline gap-4">
-        <span className="font-mono text-[11px] tracking-[0.1em] text-tv-mute">{n}</span>
-        <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{title}</h2>
-      </div>
-      <div className="space-y-7">{children}</div>
-    </section>
   );
 }
 
