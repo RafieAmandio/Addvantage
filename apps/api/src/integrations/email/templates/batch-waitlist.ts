@@ -18,7 +18,7 @@ function frame(opts: { preheader: string; title: string; body: string; cta?: str
     ? `<tr><td style="padding:28px 0 0;"><a href="${opts.ctaHref ?? URL}" style="display:inline-block;background:${INK};color:${PAPER};font-family:${SANS};font-weight:600;font-size:15px;text-decoration:none;padding:13px 22px;border-radius:10px;">${opts.cta} &rarr;</a></td></tr>`
     : "";
   const art = opts.art
-    ? `<tr><td style="padding:24px 0 0;line-height:0;font-size:0;"><img src="${ART}/${opts.art[0]}.png" width="480" alt="${opts.art[1]}" style="display:block;width:100%;max-width:480px;height:auto;border:0;border-radius:20px;" /></td></tr>`
+    ? `<tr><td style="padding:24px 0 0;line-height:0;font-size:0;"><img src="${ART}/${opts.art[0]}.png" width="480" alt="${opts.art[1]}" style="display:block;width:100%;max-width:480px;height:auto;border:0;" /></td></tr>`
     : "";
   const held = opts.held
     ? `<tr><td style="padding:28px 0 0;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${YELLOW};border-radius:16px;"><tr><td style="padding:18px 22px;font-family:${SANS};color:${INK};"><div style="font-size:14px;line-height:1.4;">Held for you until</div><div style="padding:2px 0 0;font-weight:700;font-size:21px;line-height:1.25;letter-spacing:-0.4px;">${wib(opts.held)}</div></td></tr></table></td></tr>`
@@ -42,12 +42,24 @@ ${opts.art ? "" : `<tr><td style="padding:48px 0 0;line-height:0;font-size:0;"><
 </table></td></tr></table></body></html>`;
 }
 
-// What a seat includes, each with its own small picture.
-const INCLUDES = `<tr><td style="padding:44px 0 6px;font-family:${SANS};font-weight:700;font-size:21px;letter-spacing:-0.5px;color:${INK};">What you get</td></tr>
-<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${BATCH_INCLUDES.map(
-  ([art, name, note]) =>
-    `<tr><td width="76" style="padding:12px 0;border-bottom:1px solid #DCDAD3;"><img src="${ART}/get-${art}.png" width="76" height="76" alt="" style="display:block;border:0;" /></td><td style="padding:12px 0 12px 18px;border-bottom:1px solid #DCDAD3;font-family:${SANS};font-size:15px;line-height:1.45;color:${GRAPHITE};"><strong style="font-size:17px;letter-spacing:-0.2px;color:${INK};">${name}</strong><br />${note}</td></tr>`,
-).join("")}</table></td></tr>`;
+// What a seat includes, as cards: the mentoring wide, the rest two by two. Tables, because Outlook and Gmail need them.
+const cardText = (name: string, note: string, size: number) =>
+  `<div style="padding:12px 0 0;font-family:${SANS};font-weight:700;font-size:${size}px;line-height:1.25;letter-spacing:-0.3px;color:${INK};">${name}</div><div style="padding:4px 0 0;font-family:${SANS};font-size:14px;line-height:1.45;color:${GRAPHITE};">${note}</div>`;
+const CARD = "background:#FFFFFF;border-radius:20px;";
+const INCLUDES = (() => {
+  const [first, ...rest] = BATCH_INCLUDES;
+  const small = rest.map(
+    ([art, name, note]) =>
+      `<td width="48.5%" valign="top" style="${CARD}padding:14px 16px 20px;"><img src="${ART}/get-${art}.png" width="200" alt="" style="display:block;width:100%;max-width:200px;height:auto;margin:0 auto;border:0;" />${cardText(name, note, 16)}</td>`,
+  );
+  const gap = `<td width="3%" style="font-size:0;">&nbsp;</td>`;
+  const space = `<tr><td colspan="3" height="12" style="height:12px;font-size:0;line-height:0;">&nbsp;</td></tr>`;
+  return `<tr><td style="padding:48px 0 16px;font-family:${SANS};font-weight:700;font-size:24px;letter-spacing:-0.6px;color:${INK};">What you get</td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;">
+<tr><td colspan="3" style="${CARD}padding:20px 22px 24px;"><img src="${ART}/get-${first[0]}.png" width="436" alt="" style="display:block;width:100%;max-width:436px;height:auto;border:0;" />${cardText(first[1], first[2], 20)}</td></tr>
+${space}<tr>${small[0]}${gap}${small[1]}</tr>${space}<tr>${small[2]}${gap}${small[3]}</tr>
+</table></td></tr>`;
+})();
 
 /** Sent once, right after someone joins the waitlist. */
 export function batchWaitlistJoinedEmail() {
@@ -55,7 +67,7 @@ export function batchWaitlistJoinedEmail() {
     subject: `You're on the Batch ${BATCH_CURRENT} list`,
     html: frame({
       preheader: `Applications open ${BATCH_STARTS}, 00:00 WIB.`,
-      art: ["joined", "A closed door on a mountain summit, light under it"],
+      art: ["joined", "A closed door, light showing under it"],
       includes: true,
       title: "You&rsquo;re on the list.",
       body: `Applications for Batch ${BATCH_CURRENT} open ${BATCH_STARTS}, 00:00&nbsp;WIB. We&rsquo;ll email you then. ${BATCH_WHY}`,
@@ -69,7 +81,7 @@ export function batchWaitlistOpenEmail() {
     subject: `Batch ${BATCH_CURRENT} applications are open`,
     html: frame({
       preheader: `${BATCH_SEATS} seats.`,
-      art: ["open", "The door stands open, yellow light pouring out"],
+      art: ["open", "The door wide open, yellow light coming through"],
       includes: true,
       title: "Applications are open.",
       body: `${BATCH_WHY} The application takes a few minutes, and you get your answer by email within six hours.`,
@@ -117,7 +129,7 @@ export function batchSeatEmail(o: { token: string; payBy: Date }) {
     subject: `You have a seat in Batch ${BATCH_CURRENT}`,
     html: frame({
       preheader: `Held for you until ${wib(o.payBy)}.`,
-      art: ["seat", "A yellow armchair on a mountain summit"],
+      art: ["seat", "A yellow armchair on a plinth"],
       held: o.payBy,
       includes: true,
       title: "You have a seat.",
@@ -134,7 +146,7 @@ export function batchFullEmail() {
     subject: `Batch ${BATCH_CURRENT} is full for now`,
     html: frame({
       preheader: "You're in line.",
-      art: ["full", "Four dark chairs in a row and one white one"],
+      art: ["full", "A row of taken chairs, the last place only an outline"],
       title: "All seats are taken. You&rsquo;re in line.",
       body: `All ${BATCH_SEATS} seats are held right now. People have ${BATCH_PAY_DAYS} days to pay, so some may open up. If one does and it&rsquo;s your turn, we&rsquo;ll email you.`,
     }),
@@ -146,7 +158,7 @@ export function batchPayReminderEmail(o: { token: string; payBy: Date; last: boo
     subject: o.last ? "Last day to keep your seat" : "Your seat is still waiting",
     html: frame({
       preheader: `Held until ${wib(o.payBy)}.`,
-      art: o.last ? ["last-day", "The yellow armchair at night, the sun almost gone"] : ["reminder", "The yellow armchair waiting in the afternoon sun"],
+      art: o.last ? ["last-day", "The yellow armchair at night, lit by a lamp"] : ["reminder", "The yellow armchair next to a clock"],
       held: o.payBy,
       title: o.last ? "Last day to keep your seat." : "Your seat is still waiting.",
       body: `${BATCH_WHY} If you don&rsquo;t pay in time, yours goes to the next person in line.`,
@@ -162,7 +174,7 @@ export function batchReleasedEmail() {
     subject: "Your seat was released",
     html: frame({
       preheader: "We didn't get your payment in time.",
-      art: ["released", "An empty summit, the yellow armchair now on the next one"],
+      art: ["released", "An empty plinth, the yellow armchair now on the next one"],
       title: "Your seat was released.",
       body: `We didn&rsquo;t get your payment in time, so the seat goes to the next person in line. Already paid? Message <a href="https://t.me/amandiooo" style="color:${INK};font-weight:600;">@amandiooo</a> on Telegram and we&rsquo;ll sort it out.`,
     }),

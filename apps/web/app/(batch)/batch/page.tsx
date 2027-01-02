@@ -99,15 +99,13 @@ export default function BatchPage() {
             <h2 className="text-[clamp(2rem,4vw,3rem)] font-semibold leading-[1] tracking-[-0.035em]">What a seat includes</h2>
             <p className="mt-5 max-w-[38ch] text-[17px] leading-[1.55] text-tv-graphite">{BATCH_WHY}</p>
           </div>
-          <ul className="divide-y divide-tv-stone border-y border-tv-stone">
-            {BATCH_INCLUDES.map(([art, name, note]) => (
-              <li key={art} className="flex items-center gap-5 py-3">
+          <ul className="grid grid-cols-2 gap-3 md:gap-4">
+            {BATCH_INCLUDES.map(([art, name, note], i) => (
+              <li key={art} className={`rounded-[24px] bg-[#fff] p-4 pb-5 md:p-6 ${i ? "" : "col-span-2"}`}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/email/batch/get-${art}.png`} alt="" width={76} height={76} loading="lazy" />
-                <span>
-                  <span className="block text-[18px] font-semibold tracking-[-0.015em]">{name}</span>
-                  <span className="mt-0.5 block text-[16px] leading-[1.45] text-tv-graphite">{note}</span>
-                </span>
+                <img src={`/email/batch/get-${art}.png`} alt="" width={i ? 200 : 436} height={i ? 150 : 220} loading="lazy" className="mx-auto h-auto max-w-full" />
+                <h3 className={`mt-3 font-semibold leading-[1.25] tracking-[-0.015em] ${i ? "text-[17px]" : "text-[21px]"}`}>{name}</h3>
+                <p className="mt-1 text-[15px] leading-[1.45] text-tv-graphite">{note}</p>
               </li>
             ))}
           </ul>
