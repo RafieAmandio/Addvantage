@@ -1,5 +1,5 @@
 import { Router, type Request, type Response } from "express";
-import { BatchApplicationSchema, BatchReviewSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
+import { BatchApplicationSchema, BatchReviewSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
 import { upload } from "@/core/middleware/upload.middleware.js";
 import { handleImageUpload } from "@/core/utils/upload-handler.js";
 import { requireAuth } from "@/core/middleware/auth.middleware.js";
@@ -18,6 +18,21 @@ router.post(
   validate({ body: BatchApplicationSchema }),
   asyncHandler(async (req: Request, res: Response) => {
     sendSuccess(res, await batchService.submit(req.body), "Application received", 201);
+  }),
+);
+
+router.post(
+  "/start",
+  validate({ body: BatchStartSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchService.start(req.body), "Saved");
+  }),
+);
+router.post(
+  "/step",
+  validate({ body: BatchStepSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchService.saveStep(req.body), "Saved");
   }),
 );
 

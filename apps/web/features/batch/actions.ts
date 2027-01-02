@@ -1,7 +1,7 @@
 "use server";
 
 import { apiPost } from "@/lib/api/client-server";
-import { BatchApplicationSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
+import { BatchApplicationSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
 
 type Result = { ok: true } | { ok: false; error: "invalid" | "reviewed" | "failed"; message?: string };
 
@@ -16,6 +16,23 @@ export async function submitBatchApplication(input: unknown): Promise<Result> {
     const e = err as { status?: number; apiMessage?: string };
     return e.status === 409 || e.status === 403 ? { ok: false, error: "reviewed", message: e.apiMessage } : { ok: false, error: "failed" };
   }
+}
+
+/** Saves the email the moment someone starts. `done` means this email already has an application in. */
+export async function startBatchApplication(input: unknown): Promise<{ ok: true; id: string; done: boolean } | { ok: false }> {
+  const parsed = BatchStartSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  try {
+    return { ok: true, ...(await apiPost<{ id: string; done: boolean }>("/batch/start", parsed.data)) };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Saves a finished step. Nothing is lost if it fails: the last step sends everything again. */
+export async function saveBatchStep(input: unknown): Promise<void> {
+  const parsed = BatchStepSchema.safeParse(input);
+  if (parsed.success) await apiPost("/batch/step", parsed.data).catch(() => {});
 }
 
 export async function joinBatchWaitlist(input: unknown): Promise<{ ok: boolean }> {

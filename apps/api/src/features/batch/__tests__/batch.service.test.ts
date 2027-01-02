@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const db = vi.hoisted(() => ({
-  batchApplication: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-  batchWaitlist: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn() },
+  batchApplication: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+  batchWaitlist: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn() },
 }));
 const mail = vi.hoisted(() => ({ sendHtml: vi.fn().mockResolvedValue({ provider: "test", messageId: "m" }) }));
 const notify = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -11,10 +11,12 @@ vi.mock("@/integrations/email/index.js", () => ({
   getEmailProvider: () => mail,
   batchWaitlistJoinedEmail: () => ({ subject: "joined", html: "" }),
   batchWaitlistOpenEmail: () => ({ subject: "open", html: "" }),
+  batchUnfinishedEmail: () => ({ subject: "finish", html: "" }),
   streamAcceptedEmail: () => ({ subject: "seat", html: "" }),
 }));
 vi.mock("@/integrations/whatsapp/notify.js", () => ({ notifyBatchApplicationWhatsApp: notify }));
 
+import { dueJobs } from "../batch.jobs.js";
 import { batchService } from "../batch.service.js";
 
 const input = {
@@ -85,9 +87,75 @@ describe("batch waitlist", () => {
   it("emails everyone not yet notified and marks them", async () => {
     vi.setSystemTime(new Date("2027-01-04T00:00:01+07:00"));
     db.batchWaitlist.findMany.mockResolvedValue([{ id: "w1", email: "a@b.co" }, { id: "w2", email: "c@d.co" }]);
+    db.batchWaitlist.updateMany.mockResolvedValue({ count: 1 });
     await expect(batchService.notifyWaitlist()).resolves.toEqual({ sent: 2, failed: 0 });
     expect(db.batchWaitlist.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ notifiedAt: null }) }));
-    expect(db.batchWaitlist.update).toHaveBeenCalledTimes(2);
+    expect(db.batchWaitlist.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips someone another run already claimed, and frees them again if the email fails", async () => {
+    vi.setSystemTime(new Date("2027-01-04T00:00:01+07:00"));
+    db.batchWaitlist.findMany.mockResolvedValue([{ id: "w1", email: "a@b.co" }, { id: "w2", email: "c@d.co" }]);
+    db.batchWaitlist.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    mail.sendHtml.mockRejectedValueOnce(new Error("down"));
+    await expect(batchService.notifyWaitlist()).resolves.toEqual({ sent: 0, failed: 1 });
+    expect(mail.sendHtml).toHaveBeenCalledTimes(1);
+    expect(db.batchWaitlist.update).toHaveBeenCalledWith({ where: { id: "w2" }, data: { notifiedAt: null } });
+  });
+});
+
+describe("step by step application", () => {
+  const id = "3f6c1e9a-2b7d-4c1e-9a8b-1c2d3e4f5a6b";
+  const at = new Date("2027-01-04T09:00:00+07:00");
+  beforeEach(() => {
+    vi.resetAllMocks();
+    notify.mockResolvedValue(undefined);
+    vi.setSystemTime(new Date("2027-01-04T14:00:00+07:00"));
+  });
+
+  it("saves the email alone, and only once registration is open", async () => {
+    db.batchApplication.upsert.mockResolvedValue({ id, status: "started" });
+    await expect(batchService.start({ email: "a@b.co" })).resolves.toEqual({ id, done: false });
+    vi.setSystemTime(new Date("2027-01-03T23:59:59+07:00"));
+    await expect(batchService.start({ email: "a@b.co" })).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("adds a step to what is saved, and refuses another email or a sent application", async () => {
+    const row = { email: "a@b.co", batch: "2027", status: "started", answers: { remindedAt: "x" } };
+    const trading = { experience: "1-3" as const, markets: ["forex" as const], broker: "none" as const };
+    db.batchApplication.findUnique.mockResolvedValue(row);
+    await batchService.saveStep({ id, email: "a@b.co", trading });
+    expect(db.batchApplication.update).toHaveBeenCalledWith({ where: { id }, data: { answers: { remindedAt: "x", ...trading } } });
+    await expect(batchService.saveStep({ id, email: "z@b.co", trading })).rejects.toMatchObject({ statusCode: 404 });
+    db.batchApplication.findUnique.mockResolvedValue({ ...row, status: "submitted" });
+    await expect(batchService.saveStep({ id, email: "a@b.co", trading })).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("turns a started row into an application, pings once and keeps the reminder mark", async () => {
+    db.batchApplication.findUnique.mockResolvedValue({ status: "started", answers: { remindedAt: "x" } });
+    db.batchApplication.upsert.mockResolvedValue({ id });
+    await batchService.submit(input);
+    expect(db.batchApplication.upsert.mock.calls[0]![0].update).toMatchObject({ status: "submitted", answers: { remindedAt: "x" } });
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("reminds once, skipping people already reminded or who just moved on", async () => {
+    db.batchApplication.findMany.mockResolvedValue([
+      { id: "1", email: "a@b.co", answers: {}, updatedAt: at },
+      { id: "2", email: "b@b.co", answers: { remindedAt: "x" }, updatedAt: at },
+      { id: "3", email: "c@b.co", answers: {}, updatedAt: at },
+    ]);
+    db.batchApplication.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 });
+    await expect(batchService.remindUnfinished()).resolves.toEqual({ sent: 1 });
+    expect(mail.sendHtml.mock.calls.map((c) => c[0].to.email)).toEqual(["a@b.co"]);
+  });
+
+  it("knows when each email is due", () => {
+    const due = (t: string) => dueJobs(Date.parse(t));
+    expect(due("2027-01-03T23:59:00+07:00")).toEqual({ openEmail: false, reminders: false });
+    expect(due("2027-01-04T00:00:00+07:00")).toEqual({ openEmail: true, reminders: false });
+    expect(due("2027-01-04T09:00:00+07:00")).toEqual({ openEmail: false, reminders: true });
+    expect(due("2027-01-04T21:00:00+07:00")).toEqual({ openEmail: false, reminders: false });
   });
 });
 
