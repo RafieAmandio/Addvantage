@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { applicantEmail } from "./early-access";
+import { bingxUidField } from "./giveaway";
 
 /**
- * Batch applications (tradevantage.gg/batch). Merit-based: people apply, the desk reviews, and only
- * accepted applicants are invited to pay. No payment or price is taken here.
+ * Batch applications (tradevantage.gg/batch). People apply, and whoever finishes is offered
+ * a seat while any of BATCH_SEATS are free; after that they wait in line. A seat is kept by paying in time.
  */
 
 // The batch new applications go into. Bump it when the next batch opens.
@@ -13,7 +14,38 @@ export const BATCH_STARTS = "Monday, 4 January 2027";
 export const BATCH_OPENS_AT = "2027-01-04T00:00:00+07:00";
 export const batchIsOpen = (now = Date.now()) => now >= Date.parse(BATCH_OPENS_AT);
 
-export const BATCH_STATUSES = ["submitted", "accepted", "waitlisted", "declined"] as const;
+export const BATCH_SEATS = 50;
+/** Why there is a limit at all. True, and said everywhere the limit is. */
+export const BATCH_WHY = `The mentoring is one on one, so there are only ${BATCH_SEATS} seats.`;
+/** What a seat includes: picture, name, one line (may be empty). Same list on the site and in the emails. */
+export const BATCH_INCLUDES = [
+  ["mentoring", "One-on-one mentoring", ""],
+  ["library", "Education library", "Every module, to watch in your own time."],
+  ["tools", "News and tools", "What moves the market, and the economic calendar."],
+  ["channels", "Private channels", "Closed to the public."],
+  ["classes", "Live classes", "Optional. Join when you want."],
+] as const;
+/** Full price. A referral code takes a percentage off; each person's USDT price is then a few cents lower, to tell payments apart. */
+export const BATCH_PRICE = { usdt: 850, idr: 18_000_000 } as const;
+/** The BingX race: the first `winners` paid seats to pass KYC, deposit `deposit` dollars and trade once each get `prize` dollars. */
+export const BATCH_RACE = { winners: 10, prize: 100, deposit: 1000 } as const;
+/** What BingX says about someone's account. `deposit` is in dollars, since applications opened. */
+export interface BingxSteps {
+  ours: boolean;
+  kyc: boolean;
+  deposit: number;
+  traded: boolean;
+}
+export const bingxFinished = (s: BingxSteps | null) => !!s && s.ours && s.kyc && s.traded && s.deposit >= BATCH_RACE.deposit;
+/** How long an accepted person has to pay before the seat goes to the next in line. */
+export const BATCH_PAY_DAYS = 3;
+/** The answer goes out at a random moment in this window after applying. */
+export const BATCH_ANSWER_MINUTES = { min: 45, max: 120 } as const;
+/** The desk's USDT wallet, TRC20 on Tron. */
+export const USDT_WALLET = "TL2sphSJFtRkS1CHbRhBRLBL7utxHkKo7T";
+
+// "paid" keeps the seat for good; "expired" did not pay in time.
+export const BATCH_STATUSES = ["submitted", "accepted", "paid", "expired", "waitlisted", "declined"] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 export const BATCH_DECISIONS = ["accepted", "waitlisted", "declined"] as const;
 
@@ -42,9 +74,10 @@ export const BatchAnswersSchema = z.object({
   experience: z.enum(BATCH_EXPERIENCE, pick),
   markets: z.array(z.enum(BATCH_MARKETS)).min(1, "Pick at least one market").max(BATCH_MARKETS.length),
   broker: z.enum(BATCH_BROKERS, pick),
-  // The two written answers are the filter: they show how someone trades, not just that they want in.
-  process: z.string().trim().min(80, "Write at least 80 characters").max(1500),
-  goal: z.string().trim().min(40, "Write at least 40 characters").max(1000),
+  // The one written answer. The desk reads it before the seat goes out, and the seat email says so.
+  goal: z.string().trim().min(80, "Write at least 80 characters").max(1500),
+  // Older applications also have this one.
+  process: z.string().trim().max(1500).optional(),
 });
 export type BatchAnswers = z.infer<typeof BatchAnswersSchema>;
 
@@ -53,6 +86,7 @@ export const BatchApplicationSchema = z.object({
   name,
   contact,
   answers: BatchAnswersSchema,
+  referral: z.string().trim().toUpperCase().max(40).optional(),
   // Honeypot: real users never fill this; bots do.
   website: z.string().max(0).optional(),
 });
@@ -70,6 +104,29 @@ export const BatchStepSchema = z.object({
   trading: BatchTradingSchema.optional(),
 });
 export type BatchStepInput = z.infer<typeof BatchStepSchema>;
+
+export const BatchReferralSchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,40}$/, "3 to 40 letters or numbers"),
+  owner: z.string().trim().min(1, "Whose code is it?").max(120),
+  percent: z.coerce.number().int().min(1).max(90),
+  active: z.boolean().default(true),
+});
+export type BatchReferralInput = z.infer<typeof BatchReferralSchema>;
+
+/** What someone sees on their own payment page. */
+export interface BatchPayView {
+  name: string;
+  seatNo: number | null;
+  status: BatchStatus;
+  payBy: string;
+  usdt: number;
+  idr: number;
+  percent: number;
+  hasReceipt: boolean;
+  /** Their place in the BingX race. `steps` is null while nobody has checked, `place` once they finished. */
+  bingx: { uid: string | null; steps: BingxSteps | null; place: number | null; left: number };
+}
+export const BatchBingxSchema = z.object({ uid: bingxUidField });
 
 export const BatchReviewSchema = z.object({
   status: z.enum(BATCH_DECISIONS),

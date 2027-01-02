@@ -1,4 +1,4 @@
-import type { AckKey } from "@tradevantage/shared/schema";
+import { USDT_WALLET, type AckKey } from "@tradevantage/shared/schema";
 
 // Stepper labels (index === step).
 export const STEPS = [
@@ -79,7 +79,7 @@ export const PAYMENT_DESTINATIONS = {
     amountLabel: "$850 USDT",
     rows: [
       { label: "Network", value: "TRC20 (Tron)" },
-      { label: "Wallet address", value: "TL2sphSJFtRkS1CHbRhBRLBL7utxHkKo7T", copyable: true },
+      { label: "Wallet address", value: USDT_WALLET, copyable: true },
     ],
     note: "Cheapest option. Send the exact amount on the TRC20 network, then upload your transfer receipt below.",
   },

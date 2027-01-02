@@ -3,18 +3,18 @@
 import { apiPost } from "@/lib/api/client-server";
 import { BatchApplicationSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
 
-type Result = { ok: true } | { ok: false; error: "invalid" | "reviewed" | "failed"; message?: string };
+type Result = { ok: true; decideAt: string | null; telegram: string | null } | { ok: false; error: "invalid" | "reviewed" | "failed"; message?: string };
 
 // Re-validated server-side before it reaches the API.
 export async function submitBatchApplication(input: unknown): Promise<Result> {
   const parsed = BatchApplicationSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   try {
-    await apiPost("/batch", parsed.data);
-    return { ok: true };
+    const { decideAt, telegram } = await apiPost<{ decideAt: string | null; telegram: string | null }>("/batch", parsed.data);
+    return { ok: true, decideAt, telegram };
   } catch (err) {
     const e = err as { status?: number; apiMessage?: string };
-    return e.status === 409 || e.status === 403 ? { ok: false, error: "reviewed", message: e.apiMessage } : { ok: false, error: "failed" };
+    return e.status === 409 || e.status === 403 || e.status === 422 ? { ok: false, error: "reviewed", message: e.apiMessage } : { ok: false, error: "failed" };
   }
 }
 
