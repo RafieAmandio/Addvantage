@@ -51,9 +51,9 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
           ? ["We have your receipt.", "Your seat is held while we check the bank account. We'll email you when it's confirmed."]
           : ["This seat was released.", "The time to pay ran out, so please don't send a payment now. Already paid? Message @amandiooo on Telegram."];
     return (
-      <div className="mx-auto max-w-[560px] pt-24 text-center md:pt-32">
+      <div className="mx-auto max-w-[520px] pt-16 md:pt-20">
         <h1 className="text-[clamp(2.5rem,7vw,4rem)] font-semibold leading-[1] tracking-[-0.04em]">{title}</h1>
-        <p className="mx-auto mt-5 max-w-[42ch] text-[18px] leading-[1.5] text-tv-graphite">{text}</p>
+        <p className="mt-5 max-w-[42ch] text-[18px] leading-[1.5] text-tv-graphite">{text}</p>
       </div>
     );
   }

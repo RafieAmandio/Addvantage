@@ -24,7 +24,7 @@ export default async function PayPage({ params }: { params: { token: string } })
   if (!view) notFound();
   return (
     <main className={`tv-landing min-h-screen bg-tv-paper px-4 pb-24 text-tv-ink ${tvFonts}`}>
-      <header className="flex justify-center pt-8 md:pt-10">
+      <header className="mx-auto max-w-[520px] pt-8 md:pt-10">
         <Link href="/" aria-label="TradeVantage home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/lockup-paper.svg" alt="+ vantage" width={319} height={73} className="h-[28px] w-auto md:h-[34px]" />
