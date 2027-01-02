@@ -100,8 +100,15 @@ export default function BatchPage() {
             <p className="mt-5 max-w-[38ch] text-[17px] leading-[1.55] text-tv-graphite">{BATCH_WHY}</p>
           </div>
           <ul className="divide-y divide-tv-stone border-y border-tv-stone">
-            {BATCH_INCLUDES.map((x) => (
-              <li key={x} className="py-4 text-[18px] font-medium tracking-[-0.01em]">{x}</li>
+            {BATCH_INCLUDES.map(([art, name, note]) => (
+              <li key={art} className="flex items-center gap-5 py-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/email/batch/get-${art}.png`} alt="" width={76} height={76} loading="lazy" />
+                <span>
+                  <span className="block text-[18px] font-semibold tracking-[-0.015em]">{name}</span>
+                  <span className="mt-0.5 block text-[16px] leading-[1.45] text-tv-graphite">{note}</span>
+                </span>
+              </li>
             ))}
           </ul>
         </div>

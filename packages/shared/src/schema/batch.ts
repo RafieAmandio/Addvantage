@@ -16,14 +16,13 @@ export const batchIsOpen = (now = Date.now()) => now >= Date.parse(BATCH_OPENS_A
 export const BATCH_SEATS = 50;
 /** Why there is a limit at all. True, and said everywhere the limit is. */
 export const BATCH_WHY = `Anthony mentors every member one on one, so there are only ${BATCH_SEATS} seats.`;
-/** What a seat includes for a year. Same list on the site and in the emails. */
+/** What a seat includes: picture, name, one line. Same list on the site and in the emails. */
 export const BATCH_INCLUDES = [
-  "One-on-one mentoring with Anthony",
-  "Daily and weekly trading plans",
-  "Weekly live classes, all recorded",
-  "The full education library",
-  "News with its impact, and the economic calendar",
-  "The private channels",
+  ["mentoring", "One-on-one mentoring", "With Anthony, on your own trades."],
+  ["library", "The education library", "Every module, to watch in your own time."],
+  ["tools", "News and tools", "What moves the market, and the economic calendar."],
+  ["channels", "The private channels", "Closed to the public."],
+  ["classes", "Live classes", "Optional. Join when you want."],
 ] as const;
 /** Full price. A referral code takes a percentage off; each person's USDT price is then a few cents lower, to tell payments apart. */
 export const BATCH_PRICE = { usdt: 850, idr: 18_000_000 } as const;
