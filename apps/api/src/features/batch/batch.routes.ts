@@ -1,6 +1,6 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import { BatchApplicationSchema, BatchReferralSchema, BatchReviewSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
+import { BatchApplicationSchema, BatchBingxSchema, BatchReferralSchema, BatchReviewSchema, BatchStartSchema, BatchStepSchema, BatchWaitlistSchema, StreamLeadSchema, StreamSubmitSchema } from "@tradevantage/shared/schema";
 import { ipRateLimit } from "@/core/middleware/rate-limit.middleware.js";
 import { ValidationError } from "@/core/errors/index.js";
 import type { MulterRequest } from "@/core/types/request.js";
@@ -70,6 +70,14 @@ router.post(
     sendSuccess(res, { ok: true }, "Receipt received", 201);
   }),
 );
+router.post(
+  "/pay/:token/bingx",
+  ipRateLimit({ limit: 20, windowSec: 300, action: "batch:bingx" }),
+  validate({ params: token, body: BatchBingxSchema }),
+  asyncHandler(async (req: Request, res: Response) => {
+    sendSuccess(res, await batchSeatsService.addBingx(req.params.token as string, req.body.uid), "Saved");
+  }),
+);
 
 // Stream form (tradevantage.gg/free-weekend).
 router.post(
@@ -124,6 +132,15 @@ router.post(
   validate({ params: row }),
   asyncHandler(async (req: Request, res: Response) => {
     sendSuccess(res, await batchSeatsService.rejectReceipt(req.params.id as string), "Receipt rejected");
+  }),
+);
+router.post(
+  "/admin/:id/bingx",
+  ...admin,
+  validate({ params: row, body: z.object({ ok: z.boolean() }) }),
+  asyncHandler(async (req: Request, res: Response) => {
+    await batchSeatsService.markBingx(req.params.id as string, req.body.ok);
+    sendSuccess(res, { ok: true }, "Saved");
   }),
 );
 router.get(

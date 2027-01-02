@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { applicantEmail } from "./early-access";
+import { bingxUidField } from "./giveaway";
 
 /**
  * Batch applications (tradevantage.gg/batch). People apply, and whoever finishes is offered
@@ -26,6 +27,8 @@ export const BATCH_INCLUDES = [
 ] as const;
 /** Full price. A referral code takes a percentage off; each person's USDT price is then a few cents lower, to tell payments apart. */
 export const BATCH_PRICE = { usdt: 850, idr: 18_000_000 } as const;
+/** What the BingX raffle among paid seats gives away. */
+export const BATCH_RAFFLE_USD = 100;
 /** How long an accepted person has to pay before the seat goes to the next in line. */
 export const BATCH_PAY_DAYS = 3;
 /** The answer goes out at a random moment in this window after applying. */
@@ -111,7 +114,11 @@ export interface BatchPayView {
   idr: number;
   percent: number;
   hasReceipt: boolean;
+  bingxUid: string | null;
+  /** Under TradeVantage on BingX? null while nobody has checked. */
+  bingxOk: boolean | null;
 }
+export const BatchBingxSchema = z.object({ uid: bingxUidField });
 
 export const BatchReviewSchema = z.object({
   status: z.enum(BATCH_DECISIONS),

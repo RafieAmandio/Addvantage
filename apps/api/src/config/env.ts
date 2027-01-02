@@ -50,6 +50,10 @@ const EnvSchema = z.object({
   // token to POST /bulletin/ingest. Unset = the ingest endpoint is disabled.
   BULLETIN_INGEST_TOKEN: z.preprocess(emptyToUndef, z.string().min(16).optional()),
 
+  // BingX partner account, read-only key: checks that a raffle UID is under TradeVantage. Unset = the desk checks by hand.
+  BINGX_API_KEY: z.preprocess(emptyToUndef, z.string().min(1).optional()),
+  BINGX_API_SECRET: z.preprocess(emptyToUndef, z.string().min(1).optional()),
+
   TELEGRAM_BOT_TOKEN: z.preprocess(emptyToUndef, z.string().min(1).optional()),
 
   // WhatsApp bridge (Jeff/Hermes Baileys bridge) — consult notifications to the

@@ -782,8 +782,12 @@ model BatchApplication {
   referralPercent Int       @default(0) @map("referral_percent")
   // Their own seat, 1 to BATCH_SEATS. Unique while held, empty once released.
   seatNo          Int?      @map("seat_no")
+  // BingX raffle: their UID, and whether it is under TradeVantage (null = not checked yet).
+  bingxUid        String?   @map("bingx_uid")
+  bingxOk         Boolean?  @map("bingx_ok")
 
   @@unique([batch, seatNo])
+  @@unique([batch, bingxUid])
   @@unique([batch, email])
   @@index([status])
   @@index([createdAt(sort: Desc)])

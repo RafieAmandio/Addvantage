@@ -10,6 +10,7 @@ import {
   batchSeatEmail,
   getEmailProvider,
 } from "@/integrations/email/index.js";
+import { bingxConfigured, isOurBingxUid } from "@/integrations/bingx.js";
 import { incomingUsdt } from "@/integrations/payment/tron.js";
 import { getStorageProvider } from "@/integrations/storage/index.js";
 import { notifyBatchPaymentWhatsApp } from "@/integrations/whatsapp/notify.js";
@@ -182,7 +183,7 @@ export const batchSeatsService = {
       if (seen.has(t.txId) || Number(t.amount) < 10) continue;
       const match = await prisma.batchApplication.findFirst({
         where: { batch, payUsdt: t.amount, paidAt: null, acceptedAt: { lte: t.sentAt } },
-        select: { id: true, name: true, email: true, status: true, seatNo: true },
+        select: { id: true, name: true, email: true, status: true, seatNo: true, payToken: true, bingxUid: true },
       });
       const seatNo = match && (match.seatNo ?? (await freeSeat()));
       // Recorded and paid together, so a transfer can neither be counted twice nor lost in between.
@@ -206,7 +207,7 @@ export const batchSeatsService = {
         continue;
       }
       logger.info({ id: match.id }, "batch: paid in usdt");
-      await trySend(match.email, batchPaidEmail(match.name, seatNo), "paid");
+      await trySend(match.email, batchPaidEmail({ ...match, seatNo }), "paid");
       const late = match.status !== "accepted";
       void notifyBatchPaymentWhatsApp("Batch seat paid", [`Name: ${match.name}`, `Amount: ${amount}`, `Seats taken: ${await seatsTaken()} of ${BATCH_SEATS}`, late ? "Paid after the seat was released, so check the seat count." : "", link].filter(Boolean), late);
     }
@@ -215,10 +216,40 @@ export const batchSeatsService = {
   async payView(token: string): Promise<BatchPayView> {
     const r = await prisma.batchApplication.findUnique({
       where: { payToken: token },
-      select: { name: true, status: true, payBy: true, payUsdt: true, payIdr: true, referralPercent: true, receiptPath: true, seatNo: true },
+      select: { name: true, status: true, payBy: true, payUsdt: true, payIdr: true, referralPercent: true, receiptPath: true, seatNo: true, bingxUid: true, bingxOk: true },
     });
     if (!r?.payBy) throw new AppError("Payment page not found", 404);
-    return { name: r.name, seatNo: r.seatNo, status: r.status as BatchStatus, payBy: r.payBy.toISOString(), usdt: Number(r.payUsdt), idr: r.payIdr ?? 0, percent: r.referralPercent, hasReceipt: !!r.receiptPath };
+    return { name: r.name, seatNo: r.seatNo, status: r.status as BatchStatus, payBy: r.payBy.toISOString(), usdt: Number(r.payUsdt), idr: r.payIdr ?? 0, percent: r.referralPercent, hasReceipt: !!r.receiptPath, bingxUid: r.bingxUid, bingxOk: r.bingxOk };
+  },
+
+  /** Their BingX UID for the raffle. Optional, and it can be changed. Only paid seats with a UID under us take part. */
+  async addBingx(token: string, uid: string) {
+    const r = await prisma.batchApplication.findUnique({ where: { payToken: token }, select: { id: true, status: true, bingxUid: true, bingxOk: true } });
+    if (!r) throw new AppError("Payment page not found", 404);
+    if (r.status !== "accepted" && r.status !== "paid") throw new AppError("This seat was released.", 409);
+    // No answer from BingX never undoes an earlier one for the same UID.
+    const bingxOk = (await isOurBingxUid(uid)) ?? (r.bingxUid === uid ? r.bingxOk : null);
+    try {
+      await prisma.batchApplication.update({ where: { id: r.id }, data: { bingxUid: uid, bingxOk } });
+    } catch (err) {
+      if ((err as { code?: string }).code === "P2002") throw new AppError("This UID is already in the raffle.", 409);
+      throw err;
+    }
+    return { bingxOk };
+  },
+
+  /** Asks BingX again about every UID not confirmed yet, so someone who joins us later still gets in. */
+  async recheckBingx() {
+    if (!bingxConfigured()) return;
+    const rows = await prisma.batchApplication.findMany({
+      where: { batch, status: { in: ["accepted", "paid"] }, bingxUid: { not: null }, OR: [{ bingxOk: null }, { bingxOk: false }] },
+      select: { id: true, bingxUid: true, bingxOk: true },
+    });
+    for (const r of rows) {
+      const ok = await isOurBingxUid(r.bingxUid!);
+      // Only if they haven't typed another UID in the meantime.
+      if (ok !== null && ok !== r.bingxOk) await prisma.batchApplication.updateMany({ where: { id: r.id, bingxUid: r.bingxUid }, data: { bingxOk: ok } });
+    }
   },
 
   /** A BCA receipt: the seat stays held until the desk has checked the bank account. */
@@ -244,13 +275,19 @@ export const batchSeatsService = {
     return { url: await storage.getSignedUrl(r.receiptPath, 300, PROOF_BUCKET) };
   },
 
+  /** The desk looked the UID up itself. */
+  async markBingx(id: string, ok: boolean) {
+    const { count } = await prisma.batchApplication.updateMany({ where: { id, bingxUid: { not: null } }, data: { bingxOk: ok } });
+    if (!count) throw new AppError("No BingX UID on file", 404);
+  },
+
   async confirmPayment(id: string, method: "usdt" | "bca") {
     const r = await prisma.batchApplication.findUnique({ where: { id }, select: { email: true, name: true, batch: true, status: true } });
     if (!r || r.batch !== batch) throw new AppError("Application not found", 404);
     if (r.status !== "accepted" && r.status !== "expired") throw new AppError(`This application is ${r.status}`, 409);
     if (!(await markPaid(id, method))) throw new AppError("Already paid", 409);
-    const { seatNo } = await prisma.batchApplication.findUniqueOrThrow({ where: { id }, select: { seatNo: true } });
-    const emailSent = await trySend(r.email, batchPaidEmail(r.name, seatNo), "paid");
+    const seat = await prisma.batchApplication.findUniqueOrThrow({ where: { id }, select: { seatNo: true, payToken: true, bingxUid: true } });
+    const emailSent = await trySend(r.email, batchPaidEmail({ ...seat, name: r.name }), "paid");
     void notifyBatchPaymentWhatsApp("Batch seat paid", [`Name: ${r.name}`, `Method: ${method.toUpperCase()}, confirmed by the desk`, `Seats taken: ${await seatsTaken()} of ${BATCH_SEATS}`]);
     return { emailSent };
   },

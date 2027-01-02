@@ -1,4 +1,4 @@
-import { BATCH_CURRENT, BATCH_INCLUDES, BATCH_PAY_DAYS, BATCH_SEATS, BATCH_STARTS, BATCH_WHY } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_INCLUDES, BATCH_PAY_DAYS, BATCH_RAFFLE_USD, BATCH_SEATS, BATCH_STARTS, BATCH_WHY } from "@tradevantage/shared/schema";
 
 // Matches tradevantage.gg/batch: paper, ink, one yellow mark, the ridge to close.
 // Table-based and inline-styled; the two images are hosted by the web app (public/email).
@@ -29,7 +29,7 @@ function ticket(o: { name?: string | null; seatNo?: number | null; until?: Date 
 <tr><td colspan="${o.seatNo ? 2 : 1}" style="padding:14px 18px 18px;border-top:2px dashed ${INK};"><div style="${small}">${o.until ? "Claim it before" : "Status"}</div><div style="padding:2px 0 0;font-weight:700;font-size:18px;line-height:1.3;letter-spacing:-0.3px;">${o.until ? wib(o.until) : "Confirmed"}</div></td></tr></table>`;
 }
 
-function frame(opts: { preheader: string; title: string; body: string; cta?: string; ctaHref?: string; after?: string; foot?: string; art?: [file: string, alt: string]; ticket?: { name?: string | null; seatNo?: number | null; until?: Date }; includes?: boolean }) {
+function frame(opts: { preheader: string; title: string; body: string; cta?: string; ctaHref?: string; after?: string; foot?: string; art?: [file: string, alt: string]; extra?: string; ticket?: { name?: string | null; seatNo?: number | null; until?: Date }; includes?: boolean }) {
   const cta = opts.cta
     ? `<tr><td style="padding:28px 0 0;"><a href="${opts.ctaHref ?? URL}" style="display:inline-block;background:${INK};color:${PAPER};font-family:${SANS};font-weight:600;font-size:15px;text-decoration:none;padding:13px 22px;border-radius:10px;">${opts.cta} &rarr;</a></td></tr>`
     : "";
@@ -49,6 +49,7 @@ ${art}
 <tr><td style="padding:16px 0 0;font-family:${SANS};font-size:17px;line-height:1.55;color:${GRAPHITE};">${opts.body}</td></tr>
 ${held}
 ${cta}
+${opts.extra ? `<tr><td style="padding:28px 0 0;">${opts.extra}</td></tr>` : ""}
 ${opts.includes ? INCLUDES : ""}
 ${after}
 ${opts.art ? "" : `<tr><td style="padding:48px 0 0;line-height:0;font-size:0;"><img src="${SITE}/email/batch-ridge.png" width="480" alt="" style="display:block;width:100%;max-width:480px;height:auto;border:0;" /></td></tr>`}
@@ -72,6 +73,9 @@ const INCLUDES = (() => {
   return `<tr><td style="padding:44px 0 16px;font-family:${SANS};font-weight:700;font-size:24px;line-height:1.2;letter-spacing:-0.6px;color:${INK};">What you get</td></tr>
 <tr><td>${table(`<tr><td style="${CARD}padding:18px;">${img(first[0], 444)}${head(first[1], 20)}</td></tr>`)}${pair(rest.slice(0, 2) as typeof rest)}${pair(rest.slice(2) as typeof rest)}</td></tr>`;
 })();
+
+/** The BingX raffle, in one card. */
+const raffle = (href?: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="${CARD}font-family:${SANS};"><tr><td style="padding:18px;"><div style="font-weight:700;font-size:20px;line-height:1.25;letter-spacing:-0.4px;color:${INK};">Win $${BATCH_RAFFLE_USD} to trade on BingX</div><div style="padding:4px 0 0;font-size:15px;line-height:1.5;color:${GRAPHITE};">A raffle for paid seats only. Add your BingX UID on your seat page. Your BingX account has to be under TradeVantage.</div>${href ? `<div style="padding:12px 0 0;"><a href="${href}" style="color:${INK};font-weight:700;font-size:15px;">Add my UID &rarr;</a></div>` : ""}</td></tr></table>`;
 
 const payUrl = (token: string) => `${URL}/pay/${token}`;
 const wib = (d: Date) =>
@@ -116,7 +120,7 @@ export function batchWaitlistOpenEmail() {
     subject: `Batch ${BATCH_CURRENT} is open. ${BATCH_SEATS} seats.`,
     html: frame({
       preheader: "Your invitation to apply.",
-      art: ["open.png", "An open envelope with a golden ticket inside"],
+      art: ["open.png", "A golden ticket standing on a podium"],
       includes: true,
       title: `Your invitation to Batch ${BATCH_CURRENT}.`,
       body: `Applications just opened. ${BATCH_WHY} Once they&rsquo;re taken, everyone else waits in line. Apply now and you get a private answer within six hours.`,
@@ -160,13 +164,14 @@ export function batchSeatEmail(o: { token: string; payBy: Date; name?: string | 
     subject: to(o.name, `you made it. One of ${BATCH_SEATS}`),
     html: frame({
       preheader: `Yours until ${wib(o.payBy)}.`,
-      art: ["seat.gif", "A yellow armchair on a podium, a laurel wreath behind it, confetti falling"],
+      art: ["seat.gif", "A yellow armchair on a podium, confetti falling"],
       ticket: { name: o.name, seatNo: o.seatNo, until: o.payBy },
       includes: true,
       title: to(o.name, "you made it."),
       body: `Only ${BATCH_SEATS} traders get a seat in Batch ${BATCH_CURRENT}, and you&rsquo;re one of them. Congratulations. This ticket has your name on it, and there&rsquo;s no public checkout: the link below is yours alone.`,
       cta: "Claim my seat",
       ctaHref: payUrl(o.token),
+      extra: raffle(),
     }),
   };
 }
@@ -214,7 +219,9 @@ export function batchReleasedEmail(name?: string | null) {
   };
 }
 
-export function batchPaidEmail(name?: string | null, seatNo?: number | null) {
+/** Paid. Whoever hasn't entered the BingX raffle yet is told they can. */
+export function batchPaidEmail({ name, seatNo, payToken, bingxUid }: { name?: string | null; seatNo?: number | null; payToken?: string | null; bingxUid?: string | null }) {
+  const invite = payToken && !bingxUid;
   return {
     subject: to(name, `you're in. Welcome to Batch ${BATCH_CURRENT}`),
     html: frame({
@@ -223,6 +230,7 @@ export function batchPaidEmail(name?: string | null, seatNo?: number | null) {
       ticket: { name, seatNo },
       title: to(name, "you&rsquo;re in."),
       body: `You&rsquo;re one of ${BATCH_SEATS}. We got your payment, and your seat in Batch ${BATCH_CURRENT} is yours. We&rsquo;ll message you on Telegram with what happens next.`,
+      ...(invite && { extra: raffle(payUrl(payToken)) }),
     }),
   };
 }

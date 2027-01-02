@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { API_BASE } from "@/lib/api/client";
+import { BINGX } from "@/features/black-friday/content";
+import { BINGX_KYC_TRANSFER_URL } from "@/features/giveaway/content";
 import { PAYMENT_DESTINATIONS } from "@/features/early-access/content";
-import { BATCH_CURRENT, BATCH_SEATS, USDT_WALLET, type BatchPayView } from "@tradevantage/shared/schema";
+import { BATCH_CURRENT, BATCH_RAFFLE_USD, BATCH_SEATS, BatchBingxSchema, USDT_WALLET, type BatchPayView } from "@tradevantage/shared/schema";
 
 const wib = (iso: string) =>
   `${new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })} WIB`;
@@ -54,6 +56,7 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
       <div className="mx-auto max-w-[520px] pt-16 md:pt-20">
         <h1 className="text-[clamp(2.5rem,7vw,4rem)] font-semibold leading-[1] tracking-[-0.04em]">{title}</h1>
         <p className="mt-5 max-w-[42ch] text-[18px] leading-[1.5] text-tv-graphite">{text}</p>
+        {(open || view.status === "paid") && <div className="mt-10"><Raffle token={token} view={view} /></div>}
       </div>
     );
   }
@@ -101,7 +104,75 @@ export function PaySeat({ token, view }: { token: string; view: BatchPayView }) 
         )}
         {error && <p role="alert" className="mt-4 text-[15px] text-tv-downpaper">{error}</p>}
       </div>
+      <Raffle token={token} view={view} />
     </div>
+  );
+}
+
+/** The BingX raffle: optional, needs a UID under TradeVantage, and counts once the seat is paid. */
+function Raffle({ token, view }: { token: string; view: BatchPayView }) {
+  const router = useRouter();
+  const [uid, setUid] = useState(view.bingxUid ?? "");
+  const [editing, setEditing] = useState(!view.bingxUid);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const ok = BatchBingxSchema.safeParse({ uid });
+    if (!ok.success) return setError(ok.error.issues[0]!.message);
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/batch/pay/${token}/bingx`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ok.data) });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message);
+      setEditing(false);
+      router.refresh();
+    } catch (err) {
+      setError((err instanceof Error && err.message) || "That didn't save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const link = "font-semibold text-tv-ink underline underline-offset-4";
+  const paid = view.status === "paid";
+  const status =
+    view.bingxOk === false
+      ? "This UID isn't under TradeVantage yet, so it can't win. Open an account with our link or move yours, then add the new UID."
+      : view.bingxOk
+        ? paid ? "You're in the raffle." : "Your UID is good. You're in the raffle once your seat is paid."
+        : `We'll check that it's under TradeVantage.${paid ? "" : " It counts once your seat is paid."}`;
+  return (
+    <section className="mt-4 rounded-[28px] bg-[#fff] p-6 md:p-8">
+      <h2 className="text-[24px] font-semibold leading-[1.15] tracking-[-0.03em]">Win ${BATCH_RAFFLE_USD} to trade on BingX</h2>
+      {editing ? (
+        <form onSubmit={save} noValidate className="mt-3">
+          <p className="text-[16px] leading-[1.5] text-tv-graphite">Optional. A raffle for paid seats with a BingX account under TradeVantage.</p>
+          <label htmlFor="bingx" className="mt-5 block text-[14px] text-tv-mute">Your BingX UID</label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <input id="bingx" inputMode="numeric" autoComplete="off" value={uid} onChange={(e) => setUid(e.target.value)} aria-invalid={!!error} aria-describedby={error ? "bingx-error" : undefined} className="h-12 w-full min-w-0 shrink-0 rounded-[10px] sm:w-auto sm:flex-1 border border-tv-stone bg-transparent px-4 text-[16px] tabular-nums outline-none focus:border-tv-ink" />
+            <button disabled={busy} className="h-12 rounded-[10px] bg-tv-ink px-6 text-[16px] font-semibold text-tv-paper hover:opacity-90 disabled:opacity-50">{busy ? "Checking" : "Enter the raffle"}</button>
+          </div>
+          {error && <p id="bingx-error" role="alert" className="mt-3 text-[15px] text-tv-downpaper">{error}</p>}
+        </form>
+      ) : (
+        <div role="status" className="mt-5 flex items-center justify-between gap-4 border-y border-tv-stone py-3.5">
+          <div className="min-w-0">
+            <p className="text-[14px] text-tv-mute">Your BingX UID</p>
+            <p className="mt-0.5 break-all text-[16px] font-medium tabular-nums">{view.bingxUid ?? uid}</p>
+          </div>
+          <button type="button" onClick={() => setEditing(true)} className="h-10 shrink-0 !rounded-full border border-tv-stone px-4 text-[14px] font-medium hover:border-tv-ink">Change</button>
+        </div>
+      )}
+      {!editing && <p className="mt-4 text-[16px] leading-[1.5] text-tv-graphite">{status}</p>}
+      {(editing || view.bingxOk === false) && (
+        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+          <a href={BINGX.url} target="_blank" rel="noopener noreferrer" className={link}>Open an account</a>
+          <a href={BINGX_KYC_TRANSFER_URL} target="_blank" rel="noopener noreferrer" className={link}>Move an account you have</a>
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -31,6 +31,7 @@ export async function runBatchJobs(now: number) {
     if (due.openEmail) await step("open email", () => batchService.notifyWaitlist());
     if (due.reminders) await step("reminders", () => batchService.remindUnfinished());
   }
+  if (Math.floor(now / 60_000) % 30 === 0) await step("bingx check", () => batchSeatsService.recheckBingx());
   if (await step("usdt check", () => batchSeatsService.checkTransfers(now))) await step("release", () => batchSeatsService.releaseUnpaid(now));
   if (due.reminders) await step("pay reminders", () => batchSeatsService.remindToPay(now));
   await step("line", () => batchSeatsService.fillFromLine(now));
